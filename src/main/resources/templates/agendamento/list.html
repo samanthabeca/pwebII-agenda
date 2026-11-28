@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html th:replace="~{fragments/layout :: layout(~{::head}, ~{::main})}" xmlns:sec="http://www.w3.org/1999/xhtml">
+
+<head th:replace="~{fragments/head :: head(~{},~{::title})}">
+    <title>Agendamentos</title>
+</head>
+
+<body>
+<main>
+    <div class="container mt-5">
+        <h1 th:text="${titulo}">Agendamentos</h1>
+
+        <div th:replace="~{fragments/mensagens :: mensagens}"></div>
+
+        <div class="alert alert-info mt-3" role="status">
+            Total de agendamentos: <strong th:text="${totalAgendamentos}">0</strong>
+        </div>
+
+        <div th:if="${#lists.isEmpty(agendamento)}" class="alert alert-secondary" role="status">
+            Não há agendamentos para exibir.
+        </div>
+
+        <div th:unless="${#lists.isEmpty(agendamento)}" class="table-responsive">
+            <table class="table table-bordered table-striped align-middle">
+                <thead class="table-light">
+                <tr>
+                    <th>Médico</th>
+                    <th>Especialidade</th>
+                    <th th:if="${exibirPaciente}">Paciente</th>
+                    <th>Data</th>
+                    <th>Horário</th>
+                    <th>Status</th>
+                    <th class="text-center">Ações</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="a : ${agendamento}">
+                    <td th:text="${a.agenda.medico.nome}">Médico</td>
+                    <td th:text="${a.agenda.medico.especialidade.nome}">Especialidade</td>
+                    <td th:if="${exibirPaciente}" th:text="${a.paciente.nome}">Paciente</td>
+                    <td th:text="${#temporals.format(a.agenda.data, 'dd/MM/yyyy')}">01/01/2026</td>
+                    <td th:text="${#temporals.format(a.agenda.horario, 'HH:mm')}">08:00</td>
+                    <td>
+                        <span th:switch="${a.status.name()}">
+                            <span th:case="'AGENDADO'" class="badge text-bg-warning">Aguardando confirmação de presença</span>
+                            <span th:case="'CONFIRMADO'" class="badge text-bg-info">Confirmado</span>
+                            <span th:case="'REALIZADO'" class="badge text-bg-success">Realizado</span>
+                            <span th:case="'CANCELADO'" class="badge text-bg-secondary">Cancelado</span>
+                        </span>
+                    </td>
+                    <td class="text-center">
+                        <div class="d-flex justify-content-center gap-2">
+                            <button th:if="${podePrepararConfirmacao and a.status.name() == 'AGENDADO'}"
+                                    type="button" class="btn btn-sm btn-outline-primary" disabled
+                                    th:attr="data-agendamento-id=${a.id_agendamento},data-acao='confirmar-presenca'"
+                                    title="A confirmação de presença será disponibilizada neste fluxo.">
+                                Confirmar presença
+                            </button>
+                            <button th:if="${podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
+                                    type="button" class="btn btn-sm btn-outline-danger" disabled
+                                    th:attr="data-agendamento-id=${a.id_agendamento},data-acao='cancelar'"
+                                    title="O cancelamento será disponibilizado neste fluxo.">
+                                Cancelar
+                            </button>
+                            <span th:if="${(!podePrepararConfirmacao or a.status.name() != 'AGENDADO') and
+                                         (!podePrepararCancelamento or (a.status.name() != 'AGENDADO' and a.status.name() != 'CONFIRMADO'))}"
+                                  class="text-muted">Nenhuma ação disponível</span>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <button type="button" class="btn btn-secondary" onclick="window.history.back()">Voltar</button>
+    </div>
+</main>
+</body>
+</html>

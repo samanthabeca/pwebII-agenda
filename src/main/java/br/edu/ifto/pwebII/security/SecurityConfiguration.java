@@ -36,7 +36,11 @@ public class SecurityConfiguration {
                         .requestMatchers("/paciente/remove/**", "/medico/remove/**").hasRole("ADMIN")
                         .requestMatchers("/consulta/form", "/consulta/save").hasAnyRole("MEDICO", "SECRETARIA")
                         .requestMatchers(HttpMethod.GET, "/agenda/disponiveis").authenticated()
-                        .requestMatchers("/agendamento/**").hasRole("PACIENTE")
+                        .requestMatchers(HttpMethod.POST, "/agendamento/save").hasRole("PACIENTE")
+                        .requestMatchers("/agendamento/meus").hasRole("PACIENTE")
+                        .requestMatchers("/agendamento/medico").hasRole("MEDICO")
+                        .requestMatchers("/agendamento/list").hasAnyRole("SECRETARIA", "ADMIN")
+                        .requestMatchers("/agendamento/**").denyAll()
                         .requestMatchers("/agenda/**").hasAnyRole("MEDICO", "SECRETARIA", "ADMIN")
                         .anyRequest().authenticated() // demais requisições exigem usuário autenticado
                 )
