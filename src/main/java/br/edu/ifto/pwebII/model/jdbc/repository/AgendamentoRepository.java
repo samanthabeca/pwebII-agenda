@@ -13,4 +13,39 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
     List<Agendamento> findAllByAgendaId(@Param("idAgenda") Long idAgenda);
 
     List<Agendamento> findAllByPaciente_Id(Long idPaciente);
+
+    @Query("""
+            select agendamento
+            from Agendamento agendamento
+            join fetch agendamento.agenda agenda
+            join fetch agenda.medico medico
+            join fetch medico.especialidade
+            join fetch agendamento.paciente paciente
+            where paciente.id = :pacienteId
+            order by agenda.data asc, agenda.horario asc
+            """)
+    List<Agendamento> findTodosDoPacienteComDados(@Param("pacienteId") Long pacienteId);
+
+    @Query("""
+            select agendamento
+            from Agendamento agendamento
+            join fetch agendamento.agenda agenda
+            join fetch agenda.medico medico
+            join fetch medico.especialidade
+            join fetch agendamento.paciente paciente
+            where medico.id = :medicoId
+            order by agenda.data asc, agenda.horario asc
+            """)
+    List<Agendamento> findTodosDoMedicoComDados(@Param("medicoId") Long medicoId);
+
+    @Query("""
+            select agendamento
+            from Agendamento agendamento
+            join fetch agendamento.agenda agenda
+            join fetch agenda.medico medico
+            join fetch medico.especialidade
+            join fetch agendamento.paciente
+            order by agenda.data asc, agenda.horario asc
+            """)
+    List<Agendamento> findTodosComDados();
 }

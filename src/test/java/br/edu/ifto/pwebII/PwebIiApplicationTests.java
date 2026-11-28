@@ -158,6 +158,13 @@ class PwebIiApplicationTests {
 				.andExpect(model().attribute("totalHorarios", 0));
 	}
 
+	@Test
+	void deveBloquearConsultaDeAgendamentosPorIdentificadorNaUrl() throws Exception {
+		mockMvc.perform(get("/agendamento/paciente/4")
+				.with(user(usuarioDetailsService.loadUserByUsername("rui@mail.com"))))
+				.andExpect(status().isForbidden());
+	}
+
 
 	@Test
 	void deveExibirErrosAoCadastrarPacienteInvalido() throws Exception {
