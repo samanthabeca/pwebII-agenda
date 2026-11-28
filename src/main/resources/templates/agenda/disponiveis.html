@@ -78,9 +78,10 @@
                     <td th:text="${#temporals.format(a.data, 'dd/MM/yyyy')}"></td>
                     <td th:text="${#temporals.format(a.horario, 'HH:mm')}"></td>
                     <td sec:authorize="hasRole('PACIENTE')" class="text-center">
-                        <button type="button" class="btn btn-sm btn-primary" th:attr="data-agenda-id=${a.id_agenda}">
-                            Agendar
-                        </button>
+                        <form th:action="@{/agendamento/save}" method="post" class="d-inline">
+                            <input type="hidden" name="agendaId" th:value="${a.id_agenda}"/>
+                            <button type="submit" class="btn btn-sm btn-primary">Agendar</button>
+                        </form>
                     </td>
                 </tr>
                 </tbody>

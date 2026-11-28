@@ -1,10 +1,16 @@
 package br.edu.ifto.pwebII;
 
 import br.edu.ifto.pwebII.model.entity.Agenda;
+import br.edu.ifto.pwebII.model.entity.Agendamento;
 import br.edu.ifto.pwebII.model.entity.StatusAgenda;
+import br.edu.ifto.pwebII.model.entity.StatusAgendamento;
 import br.edu.ifto.pwebII.model.jdbc.repository.AgendaRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.AgendamentoRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.EspecialidadeRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.MedicoRepository;
+import br.edu.ifto.pwebII.service.AgendamentoService;
+import br.edu.ifto.pwebII.service.RegraAgendaException;
 import br.edu.ifto.pwebII.service.UsuarioDetailsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -44,6 +51,15 @@ class PwebIiApplicationTests {
 
 	@Autowired
 	private EspecialidadeRepository especialidadeRepository;
+
+	@Autowired
+	private AgendamentoRepository agendamentoRepository;
+
+	@Autowired
+	private ConsultaRepository consultaRepository;
+
+	@Autowired
+	private AgendamentoService agendamentoService;
 
 	@Autowired
 	private UsuarioDetailsService usuarioDetailsService;
@@ -95,6 +111,30 @@ class PwebIiApplicationTests {
 		List<Agenda> horariosDoMedico = agendaRepository.findDisponiveisParaReserva(
 				StatusAgenda.DISPONIVEL, LocalDate.now(), LocalTime.now(), 6L, null, null);
 		assertEquals(1, horariosDoMedico.size());
+	}
+
+	@Test
+	void deveReservarHorarioParaOPacienteAutenticadoERevalidarDisponibilidade() {
+		Agenda agenda = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(10), LocalTime.of(12, 0), StatusAgenda.DISPONIVEL));
+		long consultasAntes = consultaRepository.count();
+
+		Agendamento reserva = agendamentoService.reservar(agenda.getId_agenda(),
+				new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+						"rui@mail.com", null,
+						org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_PACIENTE")));
+
+		assertEquals(3L, reserva.getPaciente().getId());
+		assertEquals(StatusAgendamento.AGENDADO, reserva.getStatus());
+		assertEquals(StatusAgenda.AGENDADO,
+				agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
+		assertEquals(1, agendamentoRepository.findAllByAgendaId(agenda.getId_agenda()).size());
+		assertEquals(consultasAntes, consultaRepository.count());
+
+		assertThrows(RegraAgendaException.class, () -> agendamentoService.reservar(agenda.getId_agenda(),
+				new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+						"ana@mail.com", null,
+						org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_PACIENTE"))));
 	}
 
 	private Agenda criarAgenda(Long medicoId, LocalDate data, LocalTime horario, StatusAgenda status) {
