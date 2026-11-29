@@ -89,7 +89,7 @@
                 <!-- Exibe o nome do paciente associado (com tratamento para caso venha nulo) -->
                 <td th:text="${c.paciente != null ? c.paciente.nome : 'Sem Paciente'}"></td>
                 <!-- Formatação de moeda em R$ -->
-                <td th:text="${'R$ ' + #numbers.formatDecimal(c.valor, 1, 'POINT', 2, 'COMMA')}"></td>
+                <td th:text="${c.valor != null ? 'R$ ' + #numbers.formatDecimal(c.valor, 1, 'POINT', 2, 'COMMA') : '-'}"></td>
                 <td th:text="${c.status.descricao}"></td>
                 <td>
                     <div class="d-flex justify-content-center align-items-center gap-2">

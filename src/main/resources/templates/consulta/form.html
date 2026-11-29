@@ -84,7 +84,7 @@
                 <div class="invalid-feedback" th:errors="*{valor}"></div>
             </div>
             <div class="mb-3">
-                <label for="observacao" class="form-label">Observação:</label>
+                <label for="observacao" class="form-label">Observação administrativa:</label>
                 <input type="text" th:field="*{observacao}" id="observacao" class="form-control"
                        th:classappend="${#fields.hasErrors('observacao')} ? 'is-invalid' : ''"
                        placeholder="Digite a observação da consulta" maxlength="500">

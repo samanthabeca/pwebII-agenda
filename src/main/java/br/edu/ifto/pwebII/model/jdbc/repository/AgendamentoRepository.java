@@ -71,6 +71,7 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
             join fetch agenda.medico medico
             join fetch medico.especialidade
             join fetch agendamento.paciente paciente
+            left join fetch agendamento.consulta
             where paciente.id = :pacienteId
             order by agenda.data asc, agenda.horario asc
             """)
@@ -83,6 +84,7 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
             join fetch agenda.medico medico
             join fetch medico.especialidade
             join fetch agendamento.paciente paciente
+            left join fetch agendamento.consulta
             where medico.id = :medicoId
             order by agenda.data asc, agenda.horario asc
             """)
@@ -95,6 +97,7 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
             join fetch agenda.medico medico
             join fetch medico.especialidade
             join fetch agendamento.paciente
+            left join fetch agendamento.consulta
             order by agenda.data asc, agenda.horario asc
             """)
     List<Agendamento> findTodosComDados();

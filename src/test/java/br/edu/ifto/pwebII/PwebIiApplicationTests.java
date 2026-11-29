@@ -592,25 +592,90 @@ class PwebIiApplicationTests {
 	}
 
 	@Test
-	void devePermitirQueMedicoAdminAgendeConsultaDeOutroMedico() throws Exception {
-		Agenda horarioDaMaria = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(31),
-				LocalTime.of(15, 0), StatusAgenda.DISPONIVEL));
+	@Transactional
+	void deveCriarConsultaSomenteAoConfirmarComparecimentoPelaEquipe() throws Exception {
+		Agenda agenda = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(31),
+				LocalTime.of(15, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamento = criarAgendamento(agenda);
+		agendamento.setStatus(StatusAgendamento.CONFIRMADO);
+		agendamento.setTokenConfirmacaoPresenca(java.util.UUID.randomUUID().toString());
+		agendamento.setExpiracaoTokenConfirmacao(java.time.LocalDateTime.now().plusMinutes(10));
+		String tokenConfirmacao = agendamento.getTokenConfirmacaoPresenca();
+		agendamentoRepository.save(agendamento);
+		long consultasAntes = consultaRepository.count();
 
-		mockMvc.perform(get("/agenda/disponiveis")
-				.param("medicoId", "6")
-				.with(user(usuarioDetailsService.loadUserByUsername("derick@mail.com"))))
+		mockMvc.perform(post("/agendamento/{id}/confirmar-presenca", agendamento.getId_agendamento())
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/agendamento/list"));
+
+		Agendamento realizado = agendamentoRepository.findById(agendamento.getId_agendamento()).orElseThrow();
+		assertEquals(StatusAgendamento.REALIZADO, realizado.getStatus());
+		assertEquals(StatusAgenda.AGENDADO, agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
+		assertEquals(consultasAntes + 1, consultaRepository.count());
+		Consulta consulta = consultaRepository.findByAgendamentoId(agendamento.getId_agendamento()).orElseThrow();
+		assertEquals(agendamento.getPaciente().getId(), consulta.getPaciente().getId());
+		assertEquals(agenda.getMedico().getId(), consulta.getMedico().getId());
+		assertEquals(agenda.getData().atTime(agenda.getHorario()), consulta.getData());
+		assertEquals(StatusConsulta.CRIADA, consulta.getStatus());
+		assertEquals(null, consulta.getValor());
+		assertEquals(null, consulta.getObservacao());
+		mockMvc.perform(post("/consulta/update")
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com")))
+				.with(csrf())
+				.param("id_consulta", consulta.getId_consulta().toString())
+				.param("data", consulta.getData().toString())
+				.param("paciente.id", consulta.getPaciente().getId().toString())
+				.param("medico.id", consulta.getMedico().getId().toString())
+				.param("status", StatusConsulta.EM_ATENDIMENTO.name()))
 				.andExpect(status().isOk())
-				.andExpect(content().string(containsString("Agendar consulta")))
-				.andExpect(content().string(containsString("agendaId=" + horarioDaMaria.getId_agenda())));
+				.andExpect(view().name("consulta/form"))
+				.andExpect(model().attributeHasFieldErrors("consulta", "valor", "observacao"));
+
+		assertThrows(RegraAgendaException.class,
+				() -> agendamentoAlteracaoService.confirmarPresenca(agendamento.getId_agendamento(), autenticacaoSecretaria()));
+		mockMvc.perform(get("/confirmacao-presenca").param("token", tokenConfirmacao))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("O link de confirmação é inválido ou expirou.")));
+		mockMvc.perform(get("/agendamento/list")
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Ver consulta")));
+		mockMvc.perform(get("/consulta/list")
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("-")));
+	}
+
+	@Test
+	@Transactional
+	void devePermitirCriacaoManualDaConsultaComComparecimentoDeclarado() throws Exception {
+		Agenda agenda = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(70),
+				LocalTime.of(9, 0), StatusAgenda.DISPONIVEL));
 
 		mockMvc.perform(get("/consulta/form")
-				.param("agendaId", horarioDaMaria.getId_agenda().toString())
-				.with(user(usuarioDetailsService.loadUserByUsername("derick@mail.com"))))
+				.param("agendaId", agenda.getId_agenda().toString())
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com"))))
 				.andExpect(status().isOk())
 				.andExpect(view().name("consulta/cadastro-form"))
 				.andExpect(model().attribute("cadastroConsulta",
-						hasProperty("agendaId", is(horarioDaMaria.getId_agenda()))))
-				.andExpect(content().string(containsString("Maria Souza")));
+						hasProperty("agendaId", is(agenda.getId_agenda()))));
+
+		mockMvc.perform(post("/consulta/save")
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com")))
+				.with(csrf())
+				.param("agendaId", agenda.getId_agenda().toString())
+				.param("pacienteId", "3")
+				.param("presencaConfirmada", "true"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/consulta/list"));
+
+		Agendamento agendamento = agendamentoRepository.findAllByAgendaId(agenda.getId_agenda()).getFirst();
+		assertEquals(StatusAgendamento.REALIZADO, agendamento.getStatus());
+		Consulta consulta = consultaRepository.findByAgendamentoId(agendamento.getId_agendamento()).orElseThrow();
+		assertEquals(null, consulta.getValor());
+		assertEquals(null, consulta.getObservacao());
 	}
 
 

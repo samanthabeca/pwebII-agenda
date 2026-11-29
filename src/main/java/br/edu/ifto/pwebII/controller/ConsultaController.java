@@ -132,6 +132,7 @@ public class ConsultaController {
 
         Consulta consulta = new Consulta();
         consulta.setAgendamento(agendamento);
+        agendamento.setConsulta(consulta);
         consulta.setPaciente(paciente);
         consulta.setMedico(agenda.getMedico());
         consulta.setData(agenda.getData().atTime(agenda.getHorario()));
@@ -225,6 +226,7 @@ public class ConsultaController {
         }
         preservarVinculoDoAgendamento(consulta, consultaPersistida, resultado);
         validarTransicaoStatus(consulta.getStatus(), consultaPersistida.getStatus(), resultado);
+        validarDadosDoAtendimento(consulta, resultado);
         validarRelacionamentos(consulta, resultado);
 
         if (resultado.hasErrors()) {
@@ -328,6 +330,7 @@ public class ConsultaController {
     private BigDecimal calcularValorTotal(List<Consulta> consultas) {
         return consultas.stream()
                 .map(Consulta::getValor)
+                .filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
@@ -449,6 +452,23 @@ public class ConsultaController {
         if (!statusPermitidos(statusAtual).contains(statusInformado)) {
             resultado.rejectValue("status", "consulta.status.transicao.invalida",
                     "O status informado não é permitido para esta consulta.");
+        }
+    }
+
+    private void validarDadosDoAtendimento(Consulta consulta, BindingResult resultado) {
+        if (consulta.getStatus() != StatusConsulta.EM_ATENDIMENTO) {
+            return;
+        }
+        if (consulta.getValor() == null) {
+            resultado.rejectValue("valor", "consulta.valor.atendimento.obrigatorio",
+                    "Informe o valor da consulta antes de iniciar o atendimento.");
+        } else if (consulta.getValor().signum() <= 0) {
+            resultado.rejectValue("valor", "consulta.valor.atendimento.invalido",
+                    "O valor da consulta deve ser maior que zero.");
+        }
+        if (consulta.getObservacao() == null || consulta.getObservacao().isBlank()) {
+            resultado.rejectValue("observacao", "consulta.observacao.atendimento.obrigatoria",
+                    "Informe a observação sobre o paciente antes de iniciar o atendimento.");
         }
     }
 
