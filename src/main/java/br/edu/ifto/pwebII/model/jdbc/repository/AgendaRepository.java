@@ -17,7 +17,7 @@ public interface AgendaRepository extends JpaRepository<Agenda, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select agenda from Agenda agenda where agenda.id_agenda = :id")
-    Optional<Agenda> findByIdParaReserva(@Param("id") Long id);
+    Optional<Agenda> findByIdComBloqueio(@Param("id") Long id);
 
     @Query("select agenda from Agenda agenda where agenda.medico.id = :medicoId")
     List<Agenda> findAllByMedicoId(@Param("medicoId") Long medicoId);
@@ -43,6 +43,22 @@ public interface AgendaRepository extends JpaRepository<Agenda, Long> {
                                              @Param("medicoId") Long medicoId,
                                              @Param("especialidadeId") Long especialidadeId,
                                              @Param("data") LocalDate data);
+
+    @Query("""
+            select agenda
+            from Agenda agenda
+            join fetch agenda.medico medico
+            join fetch medico.especialidade
+            where agenda.status in :status
+              and (agenda.data > :dataAtual
+                   or (agenda.data = :dataAtual and agenda.horario >= :horarioAtual))
+              and (:medicoId is null or medico.id = :medicoId)
+            order by agenda.data asc, agenda.horario asc
+            """)
+    List<Agenda> findDisponiveisParaConsultaEncaixe(@Param("status") List<StatusAgenda> status,
+                                                     @Param("dataAtual") LocalDate dataAtual,
+                                                     @Param("horarioAtual") LocalTime horarioAtual,
+                                                     @Param("medicoId") Long medicoId);
 
     @Query("""
             select case when count(agenda) > 0 then true else false end

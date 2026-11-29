@@ -36,7 +36,7 @@ public class AgendamentoService {
     @Transactional
     public Agendamento reservar(Long agendaId, Authentication autenticacao) {
         Paciente paciente = pacienteAutenticado(autenticacao);
-        Agenda agenda = agendaRep.findByIdParaReserva(agendaId)
+        Agenda agenda = agendaRep.findByIdComBloqueio(agendaId)
                 .orElseThrow(() -> new RegraAgendaException("O horário selecionado não existe mais."));
 
         if (agenda.getStatus() != StatusAgenda.DISPONIVEL) {

@@ -50,18 +50,20 @@
                     </td>
                     <td class="text-center">
                         <div class="d-flex justify-content-center gap-2">
-                            <button th:if="${podePrepararConfirmacao and a.status.name() == 'AGENDADO'}"
-                                    type="button" class="btn btn-sm btn-outline-primary" disabled
-                                    th:attr="data-agendamento-id=${a.id_agendamento},data-acao='confirmar-presenca'"
-                                    title="A confirmação de presença será disponibilizada neste fluxo.">
-                                Confirmar presença
-                            </button>
-                            <button th:if="${podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
-                                    type="button" class="btn btn-sm btn-outline-danger" disabled
-                                    th:attr="data-agendamento-id=${a.id_agendamento},data-acao='cancelar'"
-                                    title="O cancelamento será disponibilizado neste fluxo.">
-                                Cancelar
-                            </button>
+                            <form th:if="${podePrepararConfirmacao and a.status.name() == 'AGENDADO'}"
+                                  th:action="@{/agendamento/{id}/confirmar-presenca(id=${a.id_agendamento})}" method="post">
+                                <button type="submit" class="btn btn-sm btn-outline-primary"
+                                        onclick="return confirm('Confirmar a presença deste paciente?');">
+                                    Confirmar presença
+                                </button>
+                            </form>
+                            <form th:if="${podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
+                                  th:action="@{/agendamento/{id}/cancelar(id=${a.id_agendamento})}" method="post">
+                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                        onclick="return confirm('Cancelar este agendamento e liberar o horário para encaixe?');">
+                                    Cancelar
+                                </button>
+                            </form>
                             <span th:if="${(!podePrepararConfirmacao or a.status.name() != 'AGENDADO') and
                                          (!podePrepararCancelamento or (a.status.name() != 'AGENDADO' and a.status.name() != 'CONFIRMADO'))}"
                                   class="text-muted">Nenhuma ação disponível</span>

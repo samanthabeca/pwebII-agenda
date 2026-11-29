@@ -35,6 +35,9 @@ public class Consulta implements Serializable {
     @Column(nullable = false, length = 500)
     private String observacao;
 
+    @Column(length = 500)
+    private String motivoCancelamento;
+
     @NotNull(message = "O status da consulta é obrigatório.")
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -87,6 +90,14 @@ public class Consulta implements Serializable {
 
     public void setObservacao(String observacao) {
         this.observacao = observacao;
+    }
+
+    public String getMotivoCancelamento() {
+        return motivoCancelamento;
+    }
+
+    public void setMotivoCancelamento(String motivoCancelamento) {
+        this.motivoCancelamento = motivoCancelamento;
     }
 
     public StatusConsulta getStatus() {

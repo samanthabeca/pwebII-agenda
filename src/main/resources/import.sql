@@ -20,7 +20,7 @@ INSERT INTO TB_ESPECIALIDADE (id_especialidade, nome) VALUES (12, 'Psiquiatra');
 
 INSERT INTO TB_MEDICO (id, cpf, nome, crm, email, id_especialidade) VALUES (6, '12345678904', 'Maria Souza', '2580/TO','maria@mail.com', 3);
 INSERT INTO TB_MEDICO (id, cpf, nome, crm, email, id_especialidade) VALUES (7, '12345678905', 'Derick Silva', '3250/TO','derick@mail.com', 1);
-INSERT INTO TB_MEDICO (id, cpf, nome, crm, email, id_especialidade) VALUES (8, '12345678906', 'Antonio Paiva', '5030/TO','toni@mail.com', 2);
+INSERT INTO TB_MEDICO (id, cpf, nome, crm, email, id_especialidade) VALUES (8, '12345678906', 'Antonio Paiva', '5030/TO','antonio@mail.com', 2);
 
 INSERT INTO TB_SECRETARIA (id, cpf, nome, email) VALUES (9, '12345678909', 'Ana Lima', 'analima@mail.com');
 INSERT INTO TB_SECRETARIA (id, cpf, nome, email) VALUES (10, '12345678910', 'Joana Alves', 'joana@mail.com');
@@ -43,7 +43,7 @@ INSERT INTO USUARIO (id, login, password, ativo) VALUES (4, 'ana@mail.com', '$2a
 INSERT INTO USUARIO (id, login, password, ativo) VALUES (5, 'bia@mail.com', '$2a$10$1VXXvG1MrK4PfM.YfxNTaeg0AYu2EWUNI3ZdkYu9R9cfe0cpZ337a', true);
 INSERT INTO USUARIO (id, login, password, ativo) VALUES (6, 'maria@mail.com', '$2a$10$1VXXvG1MrK4PfM.YfxNTaeg0AYu2EWUNI3ZdkYu9R9cfe0cpZ337a', true);
 INSERT INTO USUARIO (id, login, password, ativo) VALUES (7, 'derick@mail.com', '$2a$10$1VXXvG1MrK4PfM.YfxNTaeg0AYu2EWUNI3ZdkYu9R9cfe0cpZ337a', true);
-INSERT INTO USUARIO (id, login, password, ativo) VALUES (8, 'toni@mail.com', '$2a$10$1VXXvG1MrK4PfM.YfxNTaeg0AYu2EWUNI3ZdkYu9R9cfe0cpZ337a', true);
+INSERT INTO USUARIO (id, login, password, ativo) VALUES (8, 'antonio@mail.com', '$2a$10$1VXXvG1MrK4PfM.YfxNTaeg0AYu2EWUNI3ZdkYu9R9cfe0cpZ337a', true);
 INSERT INTO USUARIO (id, login, password, ativo) VALUES (9, 'analima@mail.com', '$2a$10$1VXXvG1MrK4PfM.YfxNTaeg0AYu2EWUNI3ZdkYu9R9cfe0cpZ337a', true);
 INSERT INTO USUARIO (id, login, password, ativo) VALUES (10, 'joana@mail.com', '$2a$10$1VXXvG1MrK4PfM.YfxNTaeg0AYu2EWUNI3ZdkYu9R9cfe0cpZ337a', true);
 

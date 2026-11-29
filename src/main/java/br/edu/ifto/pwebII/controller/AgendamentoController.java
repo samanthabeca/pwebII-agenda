@@ -2,6 +2,7 @@ package br.edu.ifto.pwebII.controller;
 
 import br.edu.ifto.pwebII.model.dto.ReservaHorarioForm;
 import br.edu.ifto.pwebII.model.entity.Agendamento;
+import br.edu.ifto.pwebII.service.AgendamentoAlteracaoService;
 import br.edu.ifto.pwebII.service.AgendamentoListagemService;
 import br.edu.ifto.pwebII.service.AgendamentoService;
 import br.edu.ifto.pwebII.service.RegraAgendaException;
@@ -13,6 +14,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -25,11 +27,14 @@ public class AgendamentoController {
 
     private final AgendamentoService agendamentoService;
     private final AgendamentoListagemService agendamentoListagemService;
+    private final AgendamentoAlteracaoService agendamentoAlteracaoService;
 
     public AgendamentoController(AgendamentoService agendamentoService,
-                                 AgendamentoListagemService agendamentoListagemService) {
+                                 AgendamentoListagemService agendamentoListagemService,
+                                 AgendamentoAlteracaoService agendamentoAlteracaoService) {
         this.agendamentoService = agendamentoService;
         this.agendamentoListagemService = agendamentoListagemService;
+        this.agendamentoAlteracaoService = agendamentoAlteracaoService;
     }
 
     @GetMapping("/meus")
@@ -71,6 +76,28 @@ public class AgendamentoController {
         return "redirect:/agenda/disponiveis";
     }
 
+    @PostMapping("/{id}/cancelar")
+    public String cancelar(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
+        try {
+            agendamentoAlteracaoService.cancelar(id, autenticacao());
+            redirectAttributes.addFlashAttribute("mensagemSucesso", "Agendamento cancelado e horário liberado para encaixe.");
+        } catch (RegraAgendaException e) {
+            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
+        }
+        return "redirect:" + paginaDeRetorno();
+    }
+
+    @PostMapping("/{id}/confirmar-presenca")
+    public String confirmarPresenca(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
+        try {
+            agendamentoAlteracaoService.confirmarPresenca(id, autenticacao());
+            redirectAttributes.addFlashAttribute("mensagemSucesso", "Presença confirmada com sucesso!");
+        } catch (RegraAgendaException e) {
+            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
+        }
+        return "redirect:" + paginaDeRetorno();
+    }
+
     private void carregarListagem(ModelMap model, List<Agendamento> agendamentos, String titulo,
                                   boolean exibirPaciente, boolean podePrepararCancelamento,
                                   boolean podePrepararConfirmacao) {
@@ -84,5 +111,21 @@ public class AgendamentoController {
 
     private Authentication autenticacao() {
         return SecurityContextHolder.getContext().getAuthentication();
+    }
+
+    private String paginaDeRetorno() {
+        Authentication autenticacao = autenticacao();
+        if (possuiPerfil(autenticacao, "ROLE_ADMIN") || possuiPerfil(autenticacao, "ROLE_SECRETARIA")) {
+            return "/agendamento/list";
+        }
+        if (possuiPerfil(autenticacao, "ROLE_MEDICO")) {
+            return "/agendamento/medico";
+        }
+        return "/agendamento/meus";
+    }
+
+    private boolean possuiPerfil(Authentication autenticacao, String perfil) {
+        return autenticacao != null && autenticacao.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals(perfil));
     }
 }

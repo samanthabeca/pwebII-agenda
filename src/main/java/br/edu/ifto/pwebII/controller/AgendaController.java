@@ -77,6 +77,34 @@ public class AgendaController {
         return "agenda/disponiveis";
     }
 
+    @GetMapping("/encaixes")
+    public String encaixes(@RequestParam(required = false) Long medicoId,
+                           @RequestParam(required = false) Long especialidadeId,
+                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
+                           ModelMap model) {
+        Authentication autenticacao = autenticacao();
+        List<Medico> medicos = agendaService.medicosPermitidos(autenticacao);
+        boolean medicoRestrito = agendaService.medicoEstaRestritoAPropriaAgenda(autenticacao);
+
+        if (medicoRestrito && !medicos.isEmpty()) {
+            Medico medicoAutenticado = medicos.getFirst();
+            medicoId = medicoAutenticado.getId();
+            especialidadeId = medicoAutenticado.getEspecialidade().getId_especialidade();
+        }
+
+        List<Agenda> agendas = agendaService.listarEncaixesDisponiveis(medicoId, especialidadeId, data);
+        model.addAttribute("agenda", agendas);
+        model.addAttribute("totalHorarios", agendas.size());
+        model.addAttribute("medico", medicos);
+        model.addAttribute("especialidade", especialidadeRep.findComMedicosOrderByNomeAsc());
+        model.addAttribute("medicoId", medicoId);
+        model.addAttribute("especialidadeId", especialidadeId);
+        model.addAttribute("data", data);
+        model.addAttribute("medicoRestrito", medicoRestrito);
+        model.addAttribute("medicoAutenticado", medicoRestrito && !medicos.isEmpty() ? medicos.getFirst() : null);
+        return "agenda/encaixes";
+    }
+
     @PostMapping("/save")
     public String save(@Valid @ModelAttribute("cadastroDisponibilidade") CadastroDisponibilidadeForm cadastroDisponibilidade,
                        BindingResult resultado, ModelMap model, RedirectAttributes redirectAttributes) {
