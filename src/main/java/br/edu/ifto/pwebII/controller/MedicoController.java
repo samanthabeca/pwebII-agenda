@@ -3,6 +3,7 @@ package br.edu.ifto.pwebII.controller;
 import br.edu.ifto.pwebII.model.entity.Consulta;
 import br.edu.ifto.pwebII.model.entity.Especialidade;
 import br.edu.ifto.pwebII.model.entity.Medico;
+import br.edu.ifto.pwebII.model.entity.Usuario;
 import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.EspecialidadeRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.MedicoRepository;
@@ -91,7 +92,11 @@ public class MedicoController {
             return "redirect:/medico/list";
         }
 
-        repository.deleteById(id);
+        Usuario usuario = medico.desassociarUsuario();
+        repository.flush();
+        repository.delete(medico);
+        repository.flush();
+        credencialAcessoService.removerCredencial(usuario);
         redirectAttributes.addFlashAttribute("mensagemSucesso", "Médico excluído com sucesso!");
 
         return "redirect:/medico/list";

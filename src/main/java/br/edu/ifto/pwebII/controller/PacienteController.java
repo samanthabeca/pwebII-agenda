@@ -2,6 +2,7 @@ package br.edu.ifto.pwebII.controller;
 
 import br.edu.ifto.pwebII.model.entity.Consulta;
 import br.edu.ifto.pwebII.model.entity.Paciente;
+import br.edu.ifto.pwebII.model.entity.Usuario;
 import br.edu.ifto.pwebII.model.dto.CadastroPacienteForm;
 import br.edu.ifto.pwebII.model.jdbc.repository.AdministradorRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
@@ -120,7 +121,11 @@ public class PacienteController {
             return "redirect:/paciente/list";
         }
 
-        repository.deleteById(id);
+        Usuario usuario = paciente.desassociarUsuario();
+        repository.flush();
+        repository.delete(paciente);
+        repository.flush();
+        credencialAcessoService.removerCredencial(usuario);
         redirectAttributes.addFlashAttribute("mensagemSucesso", "Paciente excluído com sucesso!");
 
         return "redirect:/paciente/list";

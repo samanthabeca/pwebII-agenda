@@ -54,8 +54,8 @@
                             <li><a sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')" th:href="@{/medico/list}" class="dropdown-item">📋 Listar Médico</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')" th:href="@{/consulta/list}" class="dropdown-item">📋 Listar Consulta</a></li>
-                            <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>
-                            <li sec:authorize="hasRole('ADMIN')"><a th:href="@{/secretaria/list}" class="dropdown-item">📋 Listar Secretárias</a></li>
+                            <li sec:authorize="hasAnyRole('MEDICO','SECRETARIA','ADMIN')"><hr class="dropdown-divider"></li>
+                            <li sec:authorize="hasAnyRole('MEDICO','SECRETARIA','ADMIN')"><a th:href="@{/secretaria/list}" class="dropdown-item">📋 Listar Secretárias</a></li>
                             <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasRole('ADMIN')"><a th:href="@{/administrador/list}" class="dropdown-item">📋 Listar Administradores</a></li>
                         </ul>

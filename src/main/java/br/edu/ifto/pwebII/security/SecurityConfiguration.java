@@ -31,6 +31,8 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/confirmacao-presenca/**").permitAll()
                         .requestMatchers("/pessoa/list").hasRole("ADMIN")
                         .requestMatchers("/perfil/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/secretaria/list")
+                        .hasAnyRole("MEDICO", "SECRETARIA", "ADMIN")
                         .requestMatchers("/administrador/**", "/secretaria/**", "/especialidade/**").hasRole("ADMIN")
                         .requestMatchers("/paciente/form", "/paciente/save", "/paciente/edit/**", "/paciente/update",
                                 "/medico/form", "/medico/save", "/medico/edit/**", "/medico/update")

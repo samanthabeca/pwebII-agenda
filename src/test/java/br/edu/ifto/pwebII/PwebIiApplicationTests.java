@@ -11,11 +11,14 @@ import br.edu.ifto.pwebII.model.dto.RegistroProntuarioForm;
 import br.edu.ifto.pwebII.model.entity.RegistroProntuario;
 import br.edu.ifto.pwebII.model.jdbc.repository.AgendaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.AgendamentoRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.AdministradorRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.EspecialidadeRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.MedicoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.PacienteRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.RegistroProntuarioRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.SecretariaRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.UsuarioRepository;
 import br.edu.ifto.pwebII.service.AgendamentoAlteracaoService;
 import br.edu.ifto.pwebII.service.AgendamentoService;
 import br.edu.ifto.pwebII.service.ConsultaCancelamentoService;
@@ -37,6 +40,7 @@ import java.util.List;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -60,6 +64,9 @@ class PwebIiApplicationTests {
 
 	@Autowired
 	private AgendaRepository agendaRepository;
+
+	@Autowired
+	private AdministradorRepository administradorRepository;
 
 	@Autowired
 	private MedicoRepository medicoRepository;
@@ -87,6 +94,12 @@ class PwebIiApplicationTests {
 
 	@Autowired
 	private RegistroProntuarioRepository registroProntuarioRepository;
+
+	@Autowired
+	private SecretariaRepository secretariaRepository;
+
+	@Autowired
+	private UsuarioRepository usuarioRepository;
 
 	@Autowired
 	private ProntuarioService prontuarioService;
@@ -678,6 +691,80 @@ class PwebIiApplicationTests {
 		assertEquals(null, consulta.getObservacao());
 	}
 
+
+	@Test
+	@Transactional
+	void deveExcluirPacienteEDesvincularSuaCredencialDeAcesso() throws Exception {
+		mockMvc.perform(post("/paciente/remove/{id}", 5L)
+				.with(user(usuarioDetailsService.loadUserByUsername("sam@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/paciente/list"));
+
+		assertFalse(pacienteRepository.existsById(5L));
+		assertFalse(usuarioRepository.findByLogin("bia@mail.com").isPresent());
+	}
+
+	@Test
+	@Transactional
+	void deveExcluirMedicoEDesvincularSuaCredencialDeAcesso() throws Exception {
+		mockMvc.perform(post("/medico/remove/{id}", 8L)
+				.with(user(usuarioDetailsService.loadUserByUsername("sam@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/medico/list"));
+
+		assertFalse(medicoRepository.existsById(8L));
+		assertFalse(usuarioRepository.findByLogin("antonio@mail.com").isPresent());
+	}
+
+	@Test
+	@Transactional
+	void deveExcluirAdministradorEDesvincularSuaCredencialDeAcesso() throws Exception {
+		mockMvc.perform(post("/administrador/remove/{id}", 2L)
+				.with(user(usuarioDetailsService.loadUserByUsername("sam@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/administrador/list"));
+
+		assertFalse(administradorRepository.existsById(2L));
+		assertFalse(usuarioRepository.findByLogin("paulo@mail.com").isPresent());
+	}
+
+	@Test
+	@Transactional
+	void deveExcluirSecretariaEDesvincularSuaCredencialDeAcesso() throws Exception {
+		mockMvc.perform(post("/secretaria/remove/{id}", 9L)
+				.with(user(usuarioDetailsService.loadUserByUsername("sam@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/secretaria/list"));
+
+		assertFalse(secretariaRepository.existsById(9L));
+		assertFalse(usuarioRepository.findByLogin("analima@mail.com").isPresent());
+	}
+
+	@Test
+	void devePermitirSomenteListagemDeSecretariasParaMedicoESecretaria() throws Exception {
+		mockMvc.perform(get("/secretaria/list")
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Lista de Secretárias")))
+				.andExpect(content().string(not(containsString("Cadastrar</a>"))))
+				.andExpect(content().string(not(containsString("12345678909"))));
+
+		mockMvc.perform(get("/secretaria/list")
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com"))))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(get("/secretaria/form")
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com"))))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(post("/secretaria/remove/{id}", 9L)
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com")))
+				.with(csrf()))
+				.andExpect(status().isForbidden());
+	}
 
 	@Test
 	void deveExibirErrosAoCadastrarPacienteInvalido() throws Exception {

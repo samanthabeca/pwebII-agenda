@@ -1,6 +1,7 @@
 package br.edu.ifto.pwebII.controller;
 
 import br.edu.ifto.pwebII.model.entity.Secretaria;
+import br.edu.ifto.pwebII.model.entity.Usuario;
 import br.edu.ifto.pwebII.model.jdbc.repository.SecretariaRepository;
 import br.edu.ifto.pwebII.service.CredencialAcessoService;
 import jakarta.transaction.Transactional;
@@ -71,7 +72,11 @@ public class SecretariaController {
             return "redirect:/secretaria/list";
         }
 
-        repository.deleteById(id);
+        Usuario usuario = secretaria.desassociarUsuario();
+        repository.flush();
+        repository.delete(secretaria);
+        repository.flush();
+        credencialAcessoService.removerCredencial(usuario);
         redirectAttributes.addFlashAttribute("mensagemSucesso", "Secretária excluída com sucesso!");
         return "redirect:/secretaria/list";
     }
@@ -89,7 +94,8 @@ public class SecretariaController {
     }
 
     @PostMapping("/update")
-    public String update(@Valid @ModelAttribute Secretaria secretaria, BindingResult resultado) {
+    public String update(@Valid @ModelAttribute Secretaria secretaria, BindingResult resultado,
+                         RedirectAttributes redirectAttributes) {
         Secretaria secretariaExistente = secretaria.getId() == null ? null
                 : repository.findById(secretaria.getId()).orElse(null);
         if (secretariaExistente == null) {
@@ -107,6 +113,7 @@ public class SecretariaController {
         secretariaExistente.setEmail(secretaria.getEmail());
         credencialAcessoService.sincronizarUsuario(secretariaExistente, emailAnterior);
         repository.save(secretariaExistente);
+        redirectAttributes.addFlashAttribute("mensagemSucesso", "Dados da secretária atualizados com sucesso!");
         return "redirect:/secretaria/list";
     }
 
