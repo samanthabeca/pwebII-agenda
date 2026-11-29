@@ -31,11 +31,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasProperty;
@@ -106,6 +114,111 @@ class PwebIiApplicationTests {
 
 	@Autowired
 	private UsuarioDetailsService usuarioDetailsService;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	@Test
+	void deveNegarCancelamentoDeAgendamentoDeOutroPaciente() throws Exception {
+		Agenda agenda = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(300),
+				LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamento = criarAgendamento(agenda);
+
+		mockMvc.perform(post("/agendamento/{id}/cancelar", agendamento.getId_agendamento())
+				.with(user(usuarioDetailsService.loadUserByUsername("ana@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/agendamento/meus"))
+				.andExpect(flash().attribute("mensagemErro", "Você só pode cancelar os próprios agendamentos."));
+
+		assertEquals(StatusAgendamento.AGENDADO,
+				agendamentoRepository.findById(agendamento.getId_agendamento()).orElseThrow().getStatus());
+		assertEquals(StatusAgenda.AGENDADO,
+				agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
+	}
+
+	@Test
+	void deveEfetivarApenasUmaTransicaoEntreCancelamentoEConfirmacaoSimultaneos() throws Exception {
+		Agenda agenda = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(301),
+				LocalTime.of(9, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamento = criarAgendamento(agenda);
+		CountDownLatch prontas = new CountDownLatch(2);
+		CountDownLatch iniciar = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+
+		Callable<Boolean> cancelar = () -> {
+			prontas.countDown();
+			iniciar.await(5, TimeUnit.SECONDS);
+			try {
+				agendamentoAlteracaoService.cancelar(agendamento.getId_agendamento(), true,
+						"Teste de concorrência", autenticacaoSecretaria());
+				return true;
+			} catch (RegraAgendaException e) {
+				return false;
+			}
+		};
+		Callable<Boolean> confirmar = () -> {
+			prontas.countDown();
+			iniciar.await(5, TimeUnit.SECONDS);
+			try {
+				agendamentoAlteracaoService.confirmarPresenca(agendamento.getId_agendamento(), autenticacaoSecretaria());
+				return true;
+			} catch (RegraAgendaException e) {
+				return false;
+			}
+		};
+
+		try {
+			Future<Boolean> cancelamento = executor.submit(cancelar);
+			Future<Boolean> confirmacao = executor.submit(confirmar);
+			assertTrue(prontas.await(5, TimeUnit.SECONDS));
+			iniciar.countDown();
+			assertEquals(1, (cancelamento.get(10, TimeUnit.SECONDS) ? 1 : 0)
+					+ (confirmacao.get(10, TimeUnit.SECONDS) ? 1 : 0));
+		} finally {
+			executor.shutdownNow();
+		}
+
+		Agendamento resultado = agendamentoRepository.findById(agendamento.getId_agendamento()).orElseThrow();
+		if (resultado.getStatus() == StatusAgendamento.CANCELADO) {
+			assertEquals(StatusAgenda.DISPONIVEL,
+					agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
+			assertFalse(consultaRepository.findByAgendamentoId(agendamento.getId_agendamento()).isPresent());
+		} else {
+			assertEquals(StatusAgendamento.REALIZADO, resultado.getStatus());
+			assertEquals(StatusAgenda.AGENDADO,
+					agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
+			assertTrue(consultaRepository.findByAgendamentoId(agendamento.getId_agendamento()).isPresent());
+		}
+	}
+
+	@Test
+	void deveReverterReservaEConfirmacaoQuandoATransacaoFalha() {
+		TransactionTemplate transacao = new TransactionTemplate(transactionManager);
+		Agenda horarioDisponivel = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(302),
+				LocalTime.of(10, 0), StatusAgenda.DISPONIVEL));
+
+		assertThrows(IllegalStateException.class, () -> transacao.executeWithoutResult(status -> {
+			agendamentoService.reservar(horarioDisponivel.getId_agenda(), autenticacaoPaciente("rui@mail.com"));
+			throw new IllegalStateException("Falha simulada após a reserva.");
+		}));
+		assertEquals(StatusAgenda.DISPONIVEL,
+				agendaRepository.findById(horarioDisponivel.getId_agenda()).orElseThrow().getStatus());
+		assertTrue(agendamentoRepository.findAllByAgendaId(horarioDisponivel.getId_agenda()).isEmpty());
+
+		Agenda horarioAgendado = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(303),
+				LocalTime.of(11, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamento = criarAgendamento(horarioAgendado);
+		assertThrows(IllegalStateException.class, () -> transacao.executeWithoutResult(status -> {
+			agendamentoAlteracaoService.confirmarPresenca(agendamento.getId_agendamento(), autenticacaoSecretaria());
+			throw new IllegalStateException("Falha simulada após a confirmação.");
+		}));
+		assertEquals(StatusAgendamento.AGENDADO,
+				agendamentoRepository.findById(agendamento.getId_agendamento()).orElseThrow().getStatus());
+		assertEquals(StatusAgenda.AGENDADO,
+				agendaRepository.findById(horarioAgendado.getId_agenda()).orElseThrow().getStatus());
+		assertFalse(consultaRepository.findByAgendamentoId(agendamento.getId_agendamento()).isPresent());
+	}
 
 	@Test
 	void contextLoads() {
@@ -541,6 +654,12 @@ class PwebIiApplicationTests {
 		return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
 				"analima@mail.com", null,
 				org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_SECRETARIA"));
+	}
+
+	private org.springframework.security.core.Authentication autenticacaoPaciente(String email) {
+		return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+				email, null,
+				org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_PACIENTE"));
 	}
 
 	private org.springframework.security.core.Authentication autenticacaoMedicoMaria() {
