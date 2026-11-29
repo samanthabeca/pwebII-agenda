@@ -2,12 +2,14 @@ package br.edu.ifto.pwebII.service;
 
 import br.edu.ifto.pwebII.model.entity.Agenda;
 import br.edu.ifto.pwebII.model.entity.Agendamento;
+import br.edu.ifto.pwebII.model.entity.Consulta;
 import br.edu.ifto.pwebII.model.entity.Medico;
 import br.edu.ifto.pwebII.model.entity.Paciente;
 import br.edu.ifto.pwebII.model.entity.StatusAgenda;
 import br.edu.ifto.pwebII.model.entity.StatusAgendamento;
 import br.edu.ifto.pwebII.model.jdbc.repository.AgendaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.AgendamentoRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.MedicoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.PacienteRepository;
 import org.springframework.security.core.Authentication;
@@ -25,13 +27,16 @@ public class AgendamentoAlteracaoService {
     private final AgendamentoRepository agendamentoRep;
     private final PacienteRepository pacienteRep;
     private final MedicoRepository medicoRep;
+    private final ConsultaRepository consultaRep;
 
     public AgendamentoAlteracaoService(AgendaRepository agendaRep, AgendamentoRepository agendamentoRep,
-                                       PacienteRepository pacienteRep, MedicoRepository medicoRep) {
+                                       PacienteRepository pacienteRep, MedicoRepository medicoRep,
+                                       ConsultaRepository consultaRep) {
         this.agendaRep = agendaRep;
         this.agendamentoRep = agendamentoRep;
         this.pacienteRep = pacienteRep;
         this.medicoRep = medicoRep;
+        this.consultaRep = consultaRep;
     }
 
     /**
@@ -98,24 +103,54 @@ public class AgendamentoAlteracaoService {
         return horarioLiberado;
     }
 
-    /**
-     * Confirma a presença de um agendamento ativo usando o mesmo bloqueio da
-     * agenda adotado no cancelamento.
-     */
+    /** Registra o comparecimento pela equipe e cria a consulta uma única vez. */
     @Transactional
     public void confirmarPresenca(Long agendamentoId, Authentication autenticacao) {
         Agenda agenda = bloquearAgendaDoAgendamento(agendamentoId);
         Agendamento agendamento = bloquearAgendamento(agendamentoId);
 
         validarVinculo(agenda, agendamento);
-        validarPodeConfirmarPresenca(agendamento, autenticacao);
+        validarPodeConfirmarPresencaPelaEquipe(agendamento, autenticacao);
+        if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
+            if (agendamento.getStatus() != StatusAgendamento.CONFIRMADO) {
+                throw new RegraAgendaException("Este agendamento não pode ter a presença confirmada.");
+            }
+        }
+        if (agenda.getStatus() != StatusAgenda.AGENDADO) {
+            throw new RegraAgendaException("O horário não está vinculado a uma reserva ativa.");
+        }
+
+        if (consultaRep.findByAgendamentoId(agendamentoId).isPresent()) {
+            throw new RegraAgendaException("Já existe uma consulta vinculada a este agendamento.");
+        }
+
+        Consulta consulta = new Consulta();
+        consulta.setAgendamento(agendamento);
+        agendamento.setConsulta(consulta);
+        consulta.setPaciente(agendamento.getPaciente());
+        consulta.setMedico(agenda.getMedico());
+        consulta.setData(agenda.getData().atTime(agenda.getHorario()));
+        consulta.setStatus(br.edu.ifto.pwebII.model.entity.StatusConsulta.CRIADA);
+        consultaRep.save(consulta);
+        agendamento.setStatus(StatusAgendamento.REALIZADO);
+        agendamento.setTokenConfirmacaoPresenca(null);
+        agendamento.setExpiracaoTokenConfirmacao(null);
+        agendamentoRep.save(agendamento);
+    }
+
+    /** Confirmação do paciente é apenas informativa e não cria consulta. */
+    @Transactional
+    public void confirmarPresencaPeloPaciente(Long agendamentoId, Authentication autenticacao) {
+        Agenda agenda = bloquearAgendaDoAgendamento(agendamentoId);
+        Agendamento agendamento = bloquearAgendamento(agendamentoId);
+        validarVinculo(agenda, agendamento);
+        validarPodeConfirmarPresencaPeloPaciente(agendamento, autenticacao);
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
             throw new RegraAgendaException("Este agendamento não está aguardando confirmação.");
         }
         if (agenda.getStatus() != StatusAgenda.AGENDADO) {
             throw new RegraAgendaException("O horário não está vinculado a uma reserva ativa.");
         }
-
         agendamento.setStatus(StatusAgendamento.CONFIRMADO);
         agendamentoRep.save(agendamento);
     }
@@ -161,7 +196,7 @@ public class AgendamentoAlteracaoService {
         }
     }
 
-    private void validarPodeConfirmarPresenca(Agendamento agendamento, Authentication autenticacao) {
+    private void validarPodeConfirmarPresencaPelaEquipe(Agendamento agendamento, Authentication autenticacao) {
         if (possuiPerfil(autenticacao, "ROLE_ADMIN") || possuiPerfil(autenticacao, "ROLE_SECRETARIA")) {
             return;
         }
@@ -173,15 +208,18 @@ public class AgendamentoAlteracaoService {
             }
             throw new RegraAgendaException("O médico só pode confirmar presença nos próprios horários.");
         }
-        if (possuiPerfil(autenticacao, "ROLE_PACIENTE")) {
-            Paciente paciente = pacienteRep.findByEmailIgnoreCase(autenticacao.getName())
-                    .orElseThrow(() -> new RegraAgendaException("Não foi possível identificar o paciente autenticado."));
-            if (paciente.getId().equals(agendamento.getPaciente().getId())) {
-                return;
-            }
+        throw new RegraAgendaException("Você não tem permissão para confirmar a presença.");
+    }
+
+    private void validarPodeConfirmarPresencaPeloPaciente(Agendamento agendamento, Authentication autenticacao) {
+        if (!possuiPerfil(autenticacao, "ROLE_PACIENTE")) {
+            throw new RegraAgendaException("Você não tem permissão para confirmar a presença.");
+        }
+        Paciente paciente = pacienteRep.findByEmailIgnoreCase(autenticacao.getName())
+                .orElseThrow(() -> new RegraAgendaException("Não foi possível identificar o paciente autenticado."));
+        if (!paciente.getId().equals(agendamento.getPaciente().getId())) {
             throw new RegraAgendaException("Você só pode confirmar os próprios agendamentos.");
         }
-        throw new RegraAgendaException("Você não tem permissão para confirmar a presença.");
     }
 
     private boolean possuiPerfil(Authentication autenticacao, String perfil) {

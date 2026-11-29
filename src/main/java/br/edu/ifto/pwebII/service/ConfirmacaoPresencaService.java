@@ -135,7 +135,8 @@ public class ConfirmacaoPresencaService {
     }
 
     private boolean tokenAindaValido(Agendamento agendamento) {
-        return agendamento.getExpiracaoTokenConfirmacao() != null
+        return agendamento.getStatus() == StatusAgendamento.AGENDADO
+                && agendamento.getExpiracaoTokenConfirmacao() != null
                 && agendamento.getExpiracaoTokenConfirmacao().isAfter(LocalDateTime.now());
     }
 

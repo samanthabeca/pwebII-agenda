@@ -15,6 +15,9 @@ public interface ConsultaRepository extends JpaRepository<Consulta, Long> {
     List<Consulta> findAllByPaciente_Id(Long id);
     List<Consulta> findAllByMedico_Id(Long id);
 
+    @Query("select consulta from Consulta consulta where consulta.agendamento.id_agendamento = :agendamentoId")
+    java.util.Optional<Consulta> findByAgendamentoId(@Param("agendamentoId") Long agendamentoId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select consulta from Consulta consulta where consulta.id_consulta = :id")
     java.util.Optional<Consulta> findByIdComBloqueio(@Param("id") Long id);

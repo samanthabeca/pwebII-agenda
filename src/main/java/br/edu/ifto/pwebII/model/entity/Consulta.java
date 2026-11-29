@@ -1,9 +1,6 @@
 package br.edu.ifto.pwebII.model.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -24,15 +21,11 @@ public class Consulta implements Serializable {
     @Column(nullable = false)
     private LocalDateTime data;
 
-    @NotNull(message = "O valor da consulta é obrigatório.")
-    @DecimalMin(value = "0.01", message = "O valor da consulta deve ser maior que zero.")
-    @Digits(integer = 10, fraction = 2, message = "Informe um valor com no máximo 10 dígitos inteiros e 2 decimais.")
-    @Column(nullable = false)
+    @Column
     private BigDecimal valor;
 
-    @NotBlank(message = "A observação é obrigatória.")
     @Size(max = 500, message = "A observação deve ter no máximo 500 caracteres.")
-    @Column(nullable = false, length = 500)
+    @Column(length = 500)
     private String observacao;
 
     @Column(length = 500)

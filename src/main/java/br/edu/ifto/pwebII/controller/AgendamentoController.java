@@ -41,21 +41,21 @@ public class AgendamentoController {
     @GetMapping("/meus")
     public String meusAgendamentos(ModelMap model) {
         carregarListagem(model, agendamentoListagemService.listarDoPacienteAutenticado(autenticacao()),
-                "Meus agendamentos", false, true, true, false);
+                "Meus agendamentos", false, true, true, false, false);
         return "agendamento/list";
     }
 
     @GetMapping("/medico")
     public String agendamentosDoMedico(ModelMap model) {
         carregarListagem(model, agendamentoListagemService.listarDoMedicoAutenticado(autenticacao()),
-                "Meus agendamentos médicos", true, true, true, true);
+                "Meus agendamentos médicos", true, true, true, true, true);
         return "agendamento/list";
     }
 
     @GetMapping("/list")
     public String agendamentosDaClinica(ModelMap model) {
         carregarListagem(model, agendamentoListagemService.listarDaClinica(autenticacao()),
-                "Agendamentos da clínica", true, true, true, true);
+                "Agendamentos da clínica", true, true, true, true, true);
         return "agendamento/list";
     }
 
@@ -100,8 +100,13 @@ public class AgendamentoController {
     @PostMapping("/{id}/confirmar-presenca")
     public String confirmarPresenca(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
         try {
-            agendamentoAlteracaoService.confirmarPresenca(id, autenticacao());
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Presença confirmada com sucesso!");
+            if (possuiPerfil(autenticacao(), "ROLE_PACIENTE")) {
+                agendamentoAlteracaoService.confirmarPresencaPeloPaciente(id, autenticacao());
+                redirectAttributes.addFlashAttribute("mensagemSucesso", "Presença confirmada com sucesso!");
+            } else {
+                agendamentoAlteracaoService.confirmarPresenca(id, autenticacao());
+                redirectAttributes.addFlashAttribute("mensagemSucesso", "Comparecimento confirmado e consulta criada com sucesso!");
+            }
         } catch (RegraAgendaException e) {
             redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
         }
@@ -110,7 +115,8 @@ public class AgendamentoController {
 
     private void carregarListagem(ModelMap model, List<Agendamento> agendamentos, String titulo,
                                   boolean exibirPaciente, boolean podePrepararCancelamento,
-                                  boolean podePrepararConfirmacao, boolean cancelamentoComDecisaoDeHorario) {
+                                  boolean podePrepararConfirmacao, boolean cancelamentoComDecisaoDeHorario,
+                                  boolean confirmacaoGeraConsulta) {
         model.addAttribute("agendamento", agendamentos);
         model.addAttribute("totalAgendamentos", agendamentos.size());
         model.addAttribute("titulo", titulo);
@@ -118,6 +124,7 @@ public class AgendamentoController {
         model.addAttribute("podePrepararCancelamento", podePrepararCancelamento);
         model.addAttribute("podePrepararConfirmacao", podePrepararConfirmacao);
         model.addAttribute("cancelamentoComDecisaoDeHorario", cancelamentoComDecisaoDeHorario);
+        model.addAttribute("confirmacaoGeraConsulta", confirmacaoGeraConsulta);
         model.addAttribute("agendamentosComHorarioFuturo", agendamentos.stream()
                 .filter(agendamento -> agendamento.getAgenda().getData().atTime(agendamento.getAgenda().getHorario())
                         .isAfter(java.time.LocalDateTime.now()))

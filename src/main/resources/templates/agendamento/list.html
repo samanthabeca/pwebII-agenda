@@ -52,11 +52,11 @@
                     </td>
                     <td class="text-center">
                         <div class="d-flex justify-content-center gap-2">
-                            <form th:if="${podePrepararConfirmacao and a.status.name() == 'AGENDADO'}"
+                            <form th:if="${podePrepararConfirmacao and ((not confirmacaoGeraConsulta and a.status.name() == 'AGENDADO') or (confirmacaoGeraConsulta and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')))}"
                                   th:action="@{/agendamento/{id}/confirmar-presenca(id=${a.id_agendamento})}" method="post">
                                 <button type="submit" class="btn btn-sm btn-outline-primary"
-                                        onclick="return confirm('Confirmar a presença deste paciente?');">
-                                    Confirmar presença
+                                        th:attr="onclick=${confirmacaoGeraConsulta ? &quot;return confirm('Confirmar o comparecimento e criar a consulta?');&quot; : &quot;return confirm('Confirmar sua presença?');&quot;}">
+                                    <span th:text="${confirmacaoGeraConsulta ? 'Confirmar comparecimento' : 'Confirmar presença'}"></span>
                                 </button>
                             </form>
                             <button th:if="${cancelamentoComDecisaoDeHorario and podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
@@ -72,7 +72,9 @@
                                     Cancelar
                                 </button>
                             </form>
-                            <span th:if="${(!podePrepararConfirmacao or a.status.name() != 'AGENDADO') and
+                            <a sec:authorize="hasAnyRole('MEDICO','SECRETARIA','ADMIN')" th:if="${a.consulta != null}"
+                               th:href="@{/consulta/{id}(id=${a.consulta.id_consulta})}" class="btn btn-sm btn-outline-info">Ver consulta</a>
+                            <span th:if="${a.consulta == null and (!podePrepararConfirmacao or (not confirmacaoGeraConsulta and a.status.name() != 'AGENDADO') or (confirmacaoGeraConsulta and a.status.name() != 'AGENDADO' and a.status.name() != 'CONFIRMADO')) and
                                          (!podePrepararCancelamento or (a.status.name() != 'AGENDADO' and a.status.name() != 'CONFIRMADO'))}"
                                   class="text-muted">Nenhuma ação disponível</span>
                         </div>
