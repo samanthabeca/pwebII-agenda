@@ -12,7 +12,7 @@
 
         <div th:replace="~{fragments/mensagens :: mensagens}"></div>
 
-        <form th:action="@{${paginaListagem}}" method="get" class="row g-3 mt-1 mb-4">
+        <form th:action="@{${paginaListagem}}" method="get" class="agendamento-filtros row g-3 mt-1 mb-4">
             <div class="col-12 col-md-6 col-lg-5">
                 <label for="especialidadeIdFiltro" class="form-label">Especialidade</label>
                 <select id="especialidadeIdFiltro" name="especialidadeId" class="form-select"

@@ -1,9 +1,9 @@
 <header class="container app-header" th:fragment="header" xmlns:sec="http://www.w3.org/1999/xhtml">
 
-    <nav class="navbar navbar-expand-md bg-body-tertiary app-navbar">
+    <nav class="navbar navbar-expand-lg bg-body-tertiary app-navbar">
         <div class="container-fluid">
-            <a class="navbar-brand" href="http://localhost:8080">
-                <img class="w-10" height="100px" src="/imgs/logo.png"></a>
+            <a class="navbar-brand" th:href="@{/}">
+                <img class="w-10" height="100" th:src="@{/imgs/logo.png}" alt="Simpson Clínica"></a>
             <button class="navbar-toggler" type="button"
                     data-bs-toggle="collapse"
                     data-bs-target="#navbarSupportedContent"
@@ -14,21 +14,28 @@
             </button>
             <div class="collapse navbar-collapse" id="navbarSupportedContent">
                 <ul class="navbar-nav me-auto">
+                    <li sec:authorize="isAuthenticated()" class="nav-item dropdown">
+                        <button class="nav-link dropdown-toggle border-0 bg-transparent" type="button"
+                                data-bs-toggle="dropdown" aria-expanded="false">Agenda</button>
+                        <ul class="dropdown-menu">
+                            <li><a th:href="@{/agenda/disponiveis}" class="dropdown-item">🕒 Horários disponíveis</a></li>
+                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
+                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><a th:href="@{/agenda/form}" class="dropdown-item">➕ Cadastrar disponibilidade</a></li>
+                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
+                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><a th:href="@{/agenda/periodo/form}" class="dropdown-item">📅 Cadastrar disponibilidade por período</a></li>
+                        </ul>
+                    </li>
                     <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')" class="nav-item dropdown">
                         <button class="nav-link dropdown-toggle border-0 bg-transparent" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             Cadastrar
                         </button>
                         <ul class="dropdown-menu">
-                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><a th:href="@{/agenda/form}" class="dropdown-item">🕒 Cadastrar Disponibilidade</a></li>
-                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
-                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><a th:href="@{/agenda/periodo/form}" class="dropdown-item">📅 Cadastrar Disponibilidade por Período</a></li>
-                            <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><a th:href="@{/paciente/form}" class="dropdown-item">➕ Cadastrar Paciente</a></li>
                             <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><a th:href="@{/medico/form}" class="dropdown-item">➕ Cadastrar Médico</a></li>
                             <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasRole('ADMIN')"><a th:href="@{/especialidade/form}" class="dropdown-item">🩺 Cadastrar Especialidade</a></li>
-                            <li sec:authorize="hasAnyRole('MEDICO','SECRETARIA')"><hr class="dropdown-divider"></li>
+                            <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasAnyRole('MEDICO','SECRETARIA','ADMIN')"><a th:href="@{/consulta/form}" class="dropdown-item">➕ Cadastrar Consulta</a></li>
                             <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasRole('ADMIN')"><a th:href="@{/secretaria/form}" class="dropdown-item">➕ Cadastrar Secretária</a></li>
@@ -47,21 +54,21 @@
                             <li><a sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')" th:href="@{/medico/list}" class="dropdown-item">📋 Listar Médico</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')" th:href="@{/consulta/list}" class="dropdown-item">📋 Listar Consulta</a></li>
-                            <li sec:authorize="hasRole('MEDICO')"><hr class="dropdown-divider"></li>
-                            <li sec:authorize="hasRole('MEDICO')"><a th:href="@{/agendamento/medico}" class="dropdown-item">📅 Meus Agendamentos</a></li>
-                            <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
-                            <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><a th:href="@{/agendamento/list}" class="dropdown-item">📅 Agendamentos da Clínica</a></li>
                             <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasRole('ADMIN')"><a th:href="@{/secretaria/list}" class="dropdown-item">📋 Listar Secretárias</a></li>
                             <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasRole('ADMIN')"><a th:href="@{/administrador/list}" class="dropdown-item">📋 Listar Administradores</a></li>
                         </ul>
                     </li>
-                    <li sec:authorize="isAuthenticated()" class="nav-item">
-                        <a th:href="@{/agenda/disponiveis}" class="nav-link">Horários disponíveis</a>
-                    </li>
-                    <li sec:authorize="hasRole('PACIENTE')" class="nav-item">
-                        <a th:href="@{/agendamento/meus}" class="nav-link">Meus agendamentos</a>
+                    <li sec:authorize="isAuthenticated()" class="nav-item dropdown">
+                        <button class="nav-link dropdown-toggle border-0 bg-transparent" type="button"
+                                data-bs-toggle="dropdown" aria-expanded="false">Agendamentos</button>
+                        <ul class="dropdown-menu">
+                            <li sec:authorize="hasRole('PACIENTE')"><a th:href="@{/agendamento/meus}" class="dropdown-item">📅 Meus agendamentos</a></li>
+                            <li sec:authorize="hasRole('MEDICO')"><a th:href="@{/agendamento/medico}" class="dropdown-item">📅 Meus agendamentos médicos</a></li>
+                            <li sec:authorize="hasRole('MEDICO') and hasRole('ADMIN')"><hr class="dropdown-divider"></li>
+                            <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><a th:href="@{/agendamento/list}" class="dropdown-item">🏥 Agendamentos da clínica</a></li>
+                        </ul>
                     </li>
                 </ul>
             </div>

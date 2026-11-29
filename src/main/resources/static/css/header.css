@@ -37,7 +37,26 @@ main > .container:not(.agenda-periodo-page) > form.horarios-filtros {
     max-width: none;
 }
 
+main > .container:not(.agenda-periodo-page) > form.agendamento-filtros {
+    max-width: none;
+}
+
 @media (max-width: 767.98px) {
+    .app-navbar .container-fluid {
+        flex-wrap: wrap;
+    }
+
+    .app-navbar > .container-fluid > form,
+    .app-navbar > .container-fluid > .dropdown,
+    .app-navbar > .container-fluid > span,
+    .app-navbar > .container-fluid > a {
+        margin-top: .5rem;
+    }
+
+    .app-navbar .navbar-brand img {
+        height: 72px;
+    }
+
     .login-page .app-navbar {
         min-height: auto;
         padding: 12px 0;
