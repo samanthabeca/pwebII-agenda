@@ -9,32 +9,41 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class CredencialAcessoService {
 
     private static final Duration VALIDADE_LINK_SENHA = Duration.ofHours(24);
+    private static final Logger LOGGER = LoggerFactory.getLogger(CredencialAcessoService.class);
 
     private final UsuarioRepository usuarioRepository;
     private final PerfilRepository perfilRepository;
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
+    private final ApplicationEventPublisher eventPublisher;
     private final String urlBase;
     private final String remetente;
 
     public CredencialAcessoService(UsuarioRepository usuarioRepository, PerfilRepository perfilRepository,
                                    PasswordEncoder passwordEncoder, JavaMailSender mailSender,
+                                   ApplicationEventPublisher eventPublisher,
                                    @Value("${clinica.url-base}") String urlBase,
                                    @Value("${clinica.email.remetente}") String remetente) {
         this.usuarioRepository = usuarioRepository;
         this.perfilRepository = perfilRepository;
         this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
+        this.eventPublisher = eventPublisher;
         this.urlBase = urlBase.replaceAll("/$", "");
         this.remetente = remetente;
     }
@@ -51,7 +60,7 @@ public class CredencialAcessoService {
         usuarioRepository.save(usuario);
         pessoa.associarUsuario(usuario);
 
-        enviarLinkDefinicaoSenha(pessoa.getEmail(), token);
+        eventPublisher.publishEvent(new LinkDefinicaoSenhaCriadoEvent(pessoa.getEmail(), token));
     }
 
     public void sincronizarUsuario(Pessoa pessoa, String emailAnterior) {
@@ -91,6 +100,15 @@ public class CredencialAcessoService {
     private boolean tokenAindaValido(Usuario usuario) {
         return usuario.getExpiracaoTokenDefinicaoSenha() != null
                 && usuario.getExpiracaoTokenDefinicaoSenha().isAfter(Instant.now());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void enviarLinkDefinicaoSenhaAposCadastro(LinkDefinicaoSenhaCriadoEvent evento) {
+        try {
+            enviarLinkDefinicaoSenha(evento.email(), evento.token());
+        } catch (RuntimeException e) {
+            LOGGER.error("Não foi possível enviar o link de definição de senha para {}.", evento.email(), e);
+        }
     }
 
     private void enviarLinkDefinicaoSenha(String destino, String token) {
