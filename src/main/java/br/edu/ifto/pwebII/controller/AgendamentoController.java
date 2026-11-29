@@ -80,7 +80,7 @@ public class AgendamentoController {
     public String cancelar(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
         try {
             agendamentoAlteracaoService.cancelar(id, autenticacao());
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Agendamento cancelado e horário liberado para encaixe.");
+            redirectAttributes.addFlashAttribute("mensagemSucesso", "Agendamento cancelado e horário disponibilizado novamente.");
         } catch (RegraAgendaException e) {
             redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
         }

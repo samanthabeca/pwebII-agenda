@@ -19,7 +19,7 @@
             opcao.required = horarioFuturo;
         });
         aviso.textContent = horarioFuturo
-            ? 'Este horário é futuro. Informe se ele deve voltar a ficar disponível para encaixe.'
+            ? 'Este horário é futuro. Informe se ele deve voltar a ficar disponível.'
             : 'Este horário já passou e permanecerá agendado na agenda.';
     });
 })();

@@ -51,8 +51,6 @@
                             <li sec:authorize="hasRole('MEDICO')"><a th:href="@{/agendamento/medico}" class="dropdown-item">📅 Meus Agendamentos</a></li>
                             <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasAnyRole('ADMIN','SECRETARIA')"><a th:href="@{/agendamento/list}" class="dropdown-item">📅 Agendamentos da Clínica</a></li>
-                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><hr class="dropdown-divider"></li>
-                            <li sec:authorize="hasAnyRole('MEDICO','ADMIN','SECRETARIA')"><a th:href="@{/agenda/encaixes}" class="dropdown-item">🕒 Horários de Encaixe</a></li>
                             <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>
                             <li sec:authorize="hasRole('ADMIN')"><a th:href="@{/secretaria/list}" class="dropdown-item">📋 Listar Secretárias</a></li>
                             <li sec:authorize="hasRole('ADMIN')"><hr class="dropdown-divider"></li>

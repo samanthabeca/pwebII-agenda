@@ -9,14 +9,14 @@
 <main>
     <div class="container mt-5">
         <h1>Horários disponíveis</h1>
-        <p class="text-muted">Filtre os horários para encontrar uma disponibilidade para reserva.</p>
+        <p class="text-muted">Consulte os horários futuros disponíveis para agendamento ou cadastro de consulta.</p>
 
         <div th:replace="~{fragments/mensagens :: mensagens}"></div>
 
         <form th:action="@{/agenda/disponiveis}" method="get" class="horarios-filtros row g-3 mt-1 mb-4" novalidate>
             <div class="col-12 col-md-4">
                 <label for="especialidadeId" class="form-label">Especialidade</label>
-                <select id="especialidadeId" name="especialidadeId" class="form-select">
+                <select id="especialidadeId" name="especialidadeId" class="form-select" th:disabled="${medicoRestrito}">
                     <option value="">Todas as especialidades</option>
                     <option th:each="e : ${especialidade}" th:value="${e.id_especialidade}" th:text="${e.nome}"
                             th:selected="${e.id_especialidade == especialidadeId}"></option>
@@ -24,7 +24,7 @@
             </div>
             <div class="col-12 col-md-4">
                 <label for="medicoId" class="form-label">Médico</label>
-                <select id="medicoId" name="medicoId" class="form-select">
+                <select id="medicoId" name="medicoId" class="form-select" th:disabled="${medicoRestrito}">
                     <option value="">Todos os médicos</option>
                     <option th:each="m : ${medico}" th:value="${m.id}" th:text="${m.nome}"
                             th:attr="data-especialidade-id=${m.especialidade.id_especialidade}"
@@ -35,32 +35,29 @@
                 <label for="data" class="form-label">Dia</label>
                 <input id="data" name="data" type="date" class="form-control" th:value="${data}"/>
             </div>
-            <div class="col-12">
-                <div class="alert alert-warning mb-0 d-none" data-medico-obrigatorio role="alert"></div>
-            </div>
             <div class="col-12 d-flex gap-2">
                 <button type="submit" class="btn btn-primary">Buscar horários</button>
                 <a th:href="@{/agenda/disponiveis}" class="btn btn-outline-secondary">Limpar filtros</a>
             </div>
         </form>
 
+        <div th:if="${medicoRestrito}" class="alert alert-info" role="status">
+            Exibindo os horários disponíveis da sua própria agenda.
+        </div>
+
         <div th:unless="${filtrosAplicados}" class="alert alert-info" role="status">
             Selecione pelo menos um filtro para consultar os horários disponíveis.
         </div>
 
-        <div th:if="${selecaoMedicoObrigatoria}" class="alert alert-warning" role="alert">
-            Selecione um médico da especialidade informada para consultar os horários disponíveis.
-        </div>
-
-        <div th:if="${filtrosAplicados and not selecaoMedicoObrigatoria and #lists.isEmpty(agenda)}" class="alert alert-info" role="status">
+        <div th:if="${filtrosAplicados and #lists.isEmpty(agenda)}" class="alert alert-info" role="status">
             Não há horários disponíveis para agendamento no momento.
         </div>
 
-        <div th:if="${filtrosAplicados and not selecaoMedicoObrigatoria and not #lists.isEmpty(agenda)}" class="alert alert-info mb-0" role="status">
+        <div th:if="${filtrosAplicados and not #lists.isEmpty(agenda)}" class="alert alert-info mb-0" role="status">
             Horários encontrados: <strong th:text="${totalHorarios}">0</strong>
         </div>
 
-        <div th:if="${filtrosAplicados and not selecaoMedicoObrigatoria and not #lists.isEmpty(agenda)}" class="table-responsive mt-3">
+        <div th:if="${filtrosAplicados and not #lists.isEmpty(agenda)}" class="table-responsive mt-3">
             <table class="table table-bordered table-striped align-middle">
                 <thead class="table-light">
                 <tr>
@@ -69,6 +66,7 @@
                     <th>Data</th>
                     <th>Horário</th>
                     <th sec:authorize="hasRole('PACIENTE')" class="text-center">Ação</th>
+                    <th sec:authorize="hasAnyRole('MEDICO','SECRETARIA','ADMIN')" class="text-center">Ação</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -82,6 +80,9 @@
                             <input type="hidden" name="agendaId" th:value="${a.id_agenda}"/>
                             <button type="submit" class="btn btn-sm btn-primary">Agendar</button>
                         </form>
+                    </td>
+                    <td sec:authorize="hasAnyRole('MEDICO','SECRETARIA','ADMIN')" class="text-center">
+                        <a th:href="@{/consulta/form(agendaId=${a.id_agenda})}" class="btn btn-sm btn-primary">Agendar consulta</a>
                     </td>
                 </tr>
                 </tbody>

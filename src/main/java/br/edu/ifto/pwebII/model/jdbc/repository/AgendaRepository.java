@@ -45,22 +45,6 @@ public interface AgendaRepository extends JpaRepository<Agenda, Long> {
                                              @Param("data") LocalDate data);
 
     @Query("""
-            select agenda
-            from Agenda agenda
-            join fetch agenda.medico medico
-            join fetch medico.especialidade
-            where agenda.status in :status
-              and (agenda.data > :dataAtual
-                   or (agenda.data = :dataAtual and agenda.horario >= :horarioAtual))
-              and (:medicoId is null or medico.id = :medicoId)
-            order by agenda.data asc, agenda.horario asc
-            """)
-    List<Agenda> findDisponiveisParaConsultaEncaixe(@Param("status") List<StatusAgenda> status,
-                                                     @Param("dataAtual") LocalDate dataAtual,
-                                                     @Param("horarioAtual") LocalTime horarioAtual,
-                                                     @Param("medicoId") Long medicoId);
-
-    @Query("""
             select case when count(agenda) > 0 then true else false end
             from Agenda agenda
             where agenda.medico.id = :medicoId

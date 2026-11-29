@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 public interface ConsultaRepository extends JpaRepository<Consulta, Long> {
 
@@ -17,5 +18,22 @@ public interface ConsultaRepository extends JpaRepository<Consulta, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select consulta from Consulta consulta where consulta.id_consulta = :id")
     java.util.Optional<Consulta> findByIdComBloqueio(@Param("id") Long id);
+
+    @Query("""
+            select consulta
+            from Consulta consulta
+            join fetch consulta.medico medico
+            join fetch consulta.paciente paciente
+            where consulta.status in :status
+              and (:medicoId is null or medico.id = :medicoId)
+              and (:pacienteId is null or paciente.id = :pacienteId)
+              and (:inicioDia is null or (consulta.data >= :inicioDia and consulta.data < :fimDia))
+            order by consulta.data asc
+            """)
+    List<Consulta> findComFiltros(@Param("status") List<br.edu.ifto.pwebII.model.entity.StatusConsulta> status,
+                                  @Param("medicoId") Long medicoId,
+                                  @Param("pacienteId") Long pacienteId,
+                                  @Param("inicioDia") LocalDateTime inicioDia,
+                                  @Param("fimDia") LocalDateTime fimDia);
 
 }

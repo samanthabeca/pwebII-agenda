@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 
 public class CadastroConsultaForm {
 
-    @NotNull(message = "Selecione um horário disponível para encaixe.")
+    @NotNull(message = "Selecione um horário disponível.")
     private Long agendaId;
 
     @NotNull(message = "Selecione um paciente.")

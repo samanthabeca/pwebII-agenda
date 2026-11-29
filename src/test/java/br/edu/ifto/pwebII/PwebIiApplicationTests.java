@@ -7,16 +7,20 @@ import br.edu.ifto.pwebII.model.entity.StatusAgenda;
 import br.edu.ifto.pwebII.model.entity.StatusAgendamento;
 import br.edu.ifto.pwebII.model.entity.StatusConsulta;
 import br.edu.ifto.pwebII.model.dto.CancelamentoConsultaForm;
+import br.edu.ifto.pwebII.model.dto.RegistroProntuarioForm;
+import br.edu.ifto.pwebII.model.entity.RegistroProntuario;
 import br.edu.ifto.pwebII.model.jdbc.repository.AgendaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.AgendamentoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.EspecialidadeRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.MedicoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.PacienteRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.RegistroProntuarioRepository;
 import br.edu.ifto.pwebII.service.AgendamentoAlteracaoService;
 import br.edu.ifto.pwebII.service.AgendamentoService;
 import br.edu.ifto.pwebII.service.ConsultaCancelamentoService;
 import br.edu.ifto.pwebII.service.RegraAgendaException;
+import br.edu.ifto.pwebII.service.ProntuarioService;
 import br.edu.ifto.pwebII.service.UsuarioDetailsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -78,6 +83,12 @@ class PwebIiApplicationTests {
 
 	@Autowired
 	private PacienteRepository pacienteRepository;
+
+	@Autowired
+	private RegistroProntuarioRepository registroProntuarioRepository;
+
+	@Autowired
+	private ProntuarioService prontuarioService;
 
 	@Autowired
 	private UsuarioDetailsService usuarioDetailsService;
@@ -128,7 +139,8 @@ class PwebIiApplicationTests {
 
 		List<Agenda> horariosDoMedico = agendaRepository.findDisponiveisParaReserva(
 				StatusAgenda.DISPONIVEL, LocalDate.now(), LocalTime.now(), 6L, null, null);
-		assertEquals(1, horariosDoMedico.size());
+		assertTrue(horariosDoMedico.stream()
+				.anyMatch(agenda -> agenda.getId_agenda().equals(horarioDisponivel.getId_agenda())));
 	}
 
 	@Test
@@ -168,7 +180,7 @@ class PwebIiApplicationTests {
 
 		assertEquals(StatusAgendamento.CANCELADO,
 				agendamentoRepository.findById(reservaCancelada.getId_agendamento()).orElseThrow().getStatus());
-		assertEquals(StatusAgenda.DISPONIVEL_ENCAIXE,
+		assertEquals(StatusAgenda.DISPONIVEL,
 				agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
 
 		Agenda agendaReservadaNovamente = agendaRepository.findById(agenda.getId_agenda()).orElseThrow();
@@ -188,10 +200,10 @@ class PwebIiApplicationTests {
 	}
 
 	@Test
-	void deveCancelarConsultaComMotivoELiberarSomenteHorarioFuturoEscolhido() {
+	void deveCancelarConsultaComMotivoELiberarSomenteHorarioFuturoEscolhido() throws Exception {
 		Agenda agendaFutura = agendaRepository.save(
 				criarAgenda(6L, LocalDate.now().plusDays(12), LocalTime.of(14, 0), StatusAgenda.AGENDADO));
-		Consulta consultaFutura = consultaRepository.save(criarConsultaDeEncaixe(agendaFutura, "Encaixe futuro"));
+		Consulta consultaFutura = consultaRepository.save(criarConsultaAgendada(agendaFutura, "Consulta futura"));
 		CancelamentoConsultaForm cancelamentoFuturo = cancelamento(consultaFutura.getId_consulta(), "Paciente desistiu", true);
 
 		boolean horarioLiberado = consultaCancelamentoService.cancelar(cancelamentoFuturo, autenticacaoSecretaria());
@@ -201,12 +213,16 @@ class PwebIiApplicationTests {
 				consultaRepository.findById(consultaFutura.getId_consulta()).orElseThrow().getStatus());
 		assertEquals("Paciente desistiu", consultaRepository.findById(consultaFutura.getId_consulta())
 				.orElseThrow().getMotivoCancelamento());
-		assertEquals(StatusAgenda.DISPONIVEL_ENCAIXE,
+		assertEquals(StatusAgenda.DISPONIVEL,
 				agendaRepository.findById(agendaFutura.getId_agenda()).orElseThrow().getStatus());
+		mockMvc.perform(get("/consulta/edit/{id}", consultaFutura.getId_consulta())
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com"))))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/consulta/list"));
 
 		Agenda agendaPassada = agendaRepository.save(
 				criarAgenda(6L, LocalDate.now().minusDays(1), LocalTime.of(14, 0), StatusAgenda.AGENDADO));
-		Consulta consultaPassada = consultaRepository.save(criarConsultaDeEncaixe(agendaPassada, "Encaixe passado"));
+		Consulta consultaPassada = consultaRepository.save(criarConsultaAgendada(agendaPassada, "Consulta passada"));
 
 		boolean horarioPassadoLiberado = consultaCancelamentoService.cancelar(
 				cancelamento(consultaPassada.getId_consulta(), "Atendimento não ocorreu", true), autenticacaoSecretaria());
@@ -216,7 +232,120 @@ class PwebIiApplicationTests {
 				agendaRepository.findById(agendaPassada.getId_agenda()).orElseThrow().getStatus());
 	}
 
-	private Consulta criarConsultaDeEncaixe(Agenda agenda, String observacao) {
+	@Test
+	void devePermitirTransicaoDeConsultaParaEmAtendimentoEConcluida() throws Exception {
+		Agenda agenda = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(13), LocalTime.of(15, 0), StatusAgenda.AGENDADO));
+		Consulta consulta = consultaRepository.save(criarConsultaAgendada(agenda, "Consulta para atendimento"));
+		mockMvc.perform(get("/consulta/edit/{id}", consulta.getId_consulta())
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("value=\"EM_ATENDIMENTO\"")));
+
+		atualizarStatusDaConsulta(consulta, StatusConsulta.EM_ATENDIMENTO);
+		assertEquals(StatusConsulta.EM_ATENDIMENTO,
+				consultaRepository.findById(consulta.getId_consulta()).orElseThrow().getStatus());
+
+		consulta = consultaRepository.findById(consulta.getId_consulta()).orElseThrow();
+		atualizarStatusDaConsulta(consulta, StatusConsulta.CONCLUIDA);
+		assertEquals(StatusConsulta.CONCLUIDA,
+				consultaRepository.findById(consulta.getId_consulta()).orElseThrow().getStatus());
+		Long consultaConcluidaId = consulta.getId_consulta();
+		mockMvc.perform(get("/consulta/edit/{id}", consultaConcluidaId)
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com"))))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/consulta/list"));
+		assertThrows(RegraAgendaException.class, () -> consultaCancelamentoService.cancelar(
+				cancelamento(consultaConcluidaId, "Não deve cancelar", true), autenticacaoSecretaria()));
+	}
+
+	@Test
+	void deveListarInicialmenteConsultasAtivasEFiltrarPorStatusEData() throws Exception {
+		LocalDate dataCriada = LocalDate.now().plusDays(14);
+		Consulta criada = consultaRepository.save(criarConsultaAgendada(
+				agendaRepository.save(criarAgenda(6L, dataCriada, LocalTime.of(8, 0), StatusAgenda.AGENDADO)), "Criada"));
+
+		Consulta emAtendimento = consultaRepository.save(criarConsultaAgendada(
+				agendaRepository.save(criarAgenda(6L, dataCriada.plusDays(1), LocalTime.of(8, 0), StatusAgenda.AGENDADO)),
+				"Em atendimento"));
+		emAtendimento.setStatus(StatusConsulta.EM_ATENDIMENTO);
+		consultaRepository.save(emAtendimento);
+
+		Consulta concluida = consultaRepository.save(criarConsultaAgendada(
+				agendaRepository.save(criarAgenda(6L, dataCriada.plusDays(2), LocalTime.of(8, 0), StatusAgenda.AGENDADO)),
+				"Concluída"));
+		concluida.setStatus(StatusConsulta.CONCLUIDA);
+		consultaRepository.save(concluida);
+
+		mockMvc.perform(get("/consulta/list")
+				.with(user(usuarioDetailsService.loadUserByUsername("sam@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(view().name("consulta/list"))
+				.andExpect(model().attribute("totalConsultas", 2));
+
+		mockMvc.perform(get("/consulta/list")
+				.param("status", "CONCLUIDA")
+				.param("data", dataCriada.plusDays(2).toString())
+				.with(user(usuarioDetailsService.loadUserByUsername("sam@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(model().attribute("totalConsultas", 1));
+	}
+
+	@Test
+	@Transactional
+	void deveRegistrarProntuarioDuranteAtendimentoEExibirHistoricoNaConsulta() throws Exception {
+		Agenda agenda = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(15), LocalTime.of(9, 0), StatusAgenda.AGENDADO));
+		Consulta consulta = consultaRepository.save(criarConsultaAgendada(agenda, "Observação da recepção"));
+		consulta.setStatus(StatusConsulta.EM_ATENDIMENTO);
+		consultaRepository.save(consulta);
+
+		RegistroProntuarioForm form = new RegistroProntuarioForm();
+		form.setConteudo("Paciente relata melhora dos sintomas.");
+		mockMvc.perform(post("/consulta/{id}/prontuario", consulta.getId_consulta())
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com")))
+				.with(csrf())
+				.param("conteudo", form.getConteudo()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/consulta/" + consulta.getId_consulta()));
+
+		List<RegistroProntuario> registrosDaConsulta = registroProntuarioRepository
+				.findAllByConsultaIdOrderByRegistradoEmAsc(consulta.getId_consulta());
+		assertEquals(1, registrosDaConsulta.size());
+		assertEquals("Paciente relata melhora dos sintomas.", registrosDaConsulta.getFirst().getConteudo());
+		assertEquals(consulta.getPaciente().getId(), registrosDaConsulta.getFirst().getPaciente().getId());
+		assertEquals(consulta.getMedico().getId(), registrosDaConsulta.getFirst().getMedico().getId());
+		assertEquals("Observação da recepção", consultaRepository.findById(consulta.getId_consulta())
+				.orElseThrow().getObservacao());
+
+		mockMvc.perform(get("/consulta/{id}", consulta.getId_consulta())
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Prontuário do paciente")))
+				.andExpect(content().string(containsString("Paciente relata melhora dos sintomas.")))
+				.andExpect(content().string(containsString("Observação administrativa")));
+
+		assertThrows(RegraAgendaException.class, () -> prontuarioService.registrar(consulta.getId_consulta(), form,
+				new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("derick@mail.com", null,
+						org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_MEDICO", "ROLE_ADMIN"))));
+	}
+
+	private void atualizarStatusDaConsulta(Consulta consulta, StatusConsulta statusConsulta) throws Exception {
+		mockMvc.perform(post("/consulta/update")
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com")))
+				.with(csrf())
+				.param("id_consulta", consulta.getId_consulta().toString())
+				.param("data", consulta.getData().toString())
+				.param("paciente.id", consulta.getPaciente().getId().toString())
+				.param("medico.id", consulta.getMedico().getId().toString())
+				.param("valor", consulta.getValor().toPlainString())
+				.param("observacao", consulta.getObservacao())
+				.param("status", statusConsulta.name()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/consulta/list"));
+	}
+
+	private Consulta criarConsultaAgendada(Agenda agenda, String observacao) {
 		Agendamento agendamento = new Agendamento();
 		agendamento.setAgenda(agenda);
 		agendamento.setPaciente(pacienteRepository.findByEmailIgnoreCase("rui@mail.com").orElseThrow());
@@ -248,6 +377,12 @@ class PwebIiApplicationTests {
 				org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_SECRETARIA"));
 	}
 
+	private org.springframework.security.core.Authentication autenticacaoMedicoMaria() {
+		return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+				"maria@mail.com", null,
+				org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_MEDICO"));
+	}
+
 	private Agenda criarAgenda(Long medicoId, LocalDate data, LocalTime horario, StatusAgenda status) {
 		Agenda agenda = new Agenda();
 		agenda.setMedico(medicoRepository.findById(medicoId).orElseThrow());
@@ -258,15 +393,18 @@ class PwebIiApplicationTests {
 	}
 
 	@Test
-	void deveSelecionarAutomaticamenteOMedicoQuandoEspecialidadePossuirApenasUm() throws Exception {
+	@Transactional
+	void devePermitirFiltroPorEspecialidadeSemExigirMedico() throws Exception {
+		LocalDate data = LocalDate.now().plusDays(90);
+		agendaRepository.save(criarAgenda(6L, data, LocalTime.of(8, 0), StatusAgenda.DISPONIVEL));
 		mockMvc.perform(get("/agenda/disponiveis")
 				.param("especialidadeId", "3")
+				.param("data", data.toString())
 				.with(user(usuarioDetailsService.loadUserByUsername("sam@mail.com"))))
 				.andExpect(status().isOk())
 				.andExpect(view().name("agenda/disponiveis"))
-				.andExpect(model().attribute("medicoId", 6L))
-				.andExpect(model().attribute("selecaoMedicoObrigatoria", false))
-				.andExpect(model().attribute("totalHorarios", 0));
+				.andExpect(model().attribute("medicoId", org.hamcrest.Matchers.nullValue()))
+				.andExpect(model().attribute("totalHorarios", 1));
 	}
 
 	@Test
@@ -277,21 +415,23 @@ class PwebIiApplicationTests {
 	}
 
 	@Test
-	void deveListarEncaixesFuturosERestringirMedicoAPropriaAgenda() throws Exception {
+	void deveListarHorariosDisponiveisERestringirMedicoAPropriaAgenda() throws Exception {
 		LocalDate data = LocalDate.now().plusDays(30);
-		agendaRepository.save(criarAgenda(6L, data, LocalTime.of(14, 0), StatusAgenda.DISPONIVEL_ENCAIXE));
-		agendaRepository.save(criarAgenda(7L, data, LocalTime.of(14, 0), StatusAgenda.DISPONIVEL_ENCAIXE));
+		agendaRepository.save(criarAgenda(6L, data, LocalTime.of(14, 0), StatusAgenda.DISPONIVEL));
+		agendaRepository.save(criarAgenda(7L, data, LocalTime.of(14, 0), StatusAgenda.DISPONIVEL));
 
-		mockMvc.perform(get("/agenda/encaixes")
+		mockMvc.perform(get("/agenda/disponiveis")
 				.param("medicoId", "7")
+				.param("data", data.toString())
 				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com"))))
 				.andExpect(status().isOk())
-				.andExpect(view().name("agenda/encaixes"))
+				.andExpect(view().name("agenda/disponiveis"))
 				.andExpect(model().attribute("medicoId", 6L))
 				.andExpect(model().attribute("totalHorarios", 1));
 
-		mockMvc.perform(get("/agenda/encaixes")
+		mockMvc.perform(get("/agenda/disponiveis")
 				.param("medicoId", "7")
+				.param("data", data.toString())
 				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com"))))
 				.andExpect(status().isOk())
 				.andExpect(model().attribute("medicoId", 7L))
@@ -299,17 +439,24 @@ class PwebIiApplicationTests {
 	}
 
 	@Test
-	void devePermitirQueMedicoAdminAgendeEncaixeDeOutroMedico() throws Exception {
-		Agenda encaixeDaMaria = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(31),
+	void devePermitirQueMedicoAdminAgendeConsultaDeOutroMedico() throws Exception {
+		Agenda horarioDaMaria = agendaRepository.save(criarAgenda(6L, LocalDate.now().plusDays(31),
 				LocalTime.of(15, 0), StatusAgenda.DISPONIVEL));
 
+		mockMvc.perform(get("/agenda/disponiveis")
+				.param("medicoId", "6")
+				.with(user(usuarioDetailsService.loadUserByUsername("derick@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Agendar consulta")))
+				.andExpect(content().string(containsString("agendaId=" + horarioDaMaria.getId_agenda())));
+
 		mockMvc.perform(get("/consulta/form")
-				.param("agendaId", encaixeDaMaria.getId_agenda().toString())
+				.param("agendaId", horarioDaMaria.getId_agenda().toString())
 				.with(user(usuarioDetailsService.loadUserByUsername("derick@mail.com"))))
 				.andExpect(status().isOk())
 				.andExpect(view().name("consulta/cadastro-form"))
 				.andExpect(model().attribute("cadastroConsulta",
-						hasProperty("agendaId", is(encaixeDaMaria.getId_agenda()))))
+						hasProperty("agendaId", is(horarioDaMaria.getId_agenda()))))
 				.andExpect(content().string(containsString("Maria Souza")));
 	}
 

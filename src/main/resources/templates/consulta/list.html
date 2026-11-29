@@ -17,6 +17,44 @@
 
         <div th:replace="~{fragments/mensagens :: mensagens}"></div>
 
+        <form th:if="${modoListaGeral}" th:action="@{/consulta/list}" method="get" class="row g-3 mt-1 mb-4">
+            <div class="col-12 col-md-6">
+                <label for="statusFiltro" class="form-label">Status</label>
+                <select id="statusFiltro" name="status" class="form-select">
+                    <option value="ATIVAS" th:selected="${statusFiltro == 'ATIVAS'}">Ativas (criadas e em atendimento)</option>
+                    <option value="CRIADA" th:selected="${statusFiltro == 'CRIADA'}">Criada</option>
+                    <option value="EM_ATENDIMENTO" th:selected="${statusFiltro == 'EM_ATENDIMENTO'}">Em atendimento</option>
+                    <option value="CONCLUIDA" th:selected="${statusFiltro == 'CONCLUIDA'}">Concluída</option>
+                    <option value="CANCELADA" th:selected="${statusFiltro == 'CANCELADA'}">Cancelada</option>
+                    <option value="TODAS" th:selected="${statusFiltro == 'TODAS'}">Todos os status</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="medicoIdFiltro" class="form-label">Médico</label>
+                <select id="medicoIdFiltro" name="medicoId" class="form-select">
+                    <option value="">Todos os médicos</option>
+                    <option th:each="m : ${medicosFiltro}" th:value="${m.id}" th:text="${m.nome}"
+                            th:selected="${m.id == medicoIdFiltro}"></option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="pacienteIdFiltro" class="form-label">Paciente</label>
+                <select id="pacienteIdFiltro" name="pacienteId" class="form-select">
+                    <option value="">Todos os pacientes</option>
+                    <option th:each="p : ${pacientesFiltro}" th:value="${p.id}" th:text="${p.nome}"
+                            th:selected="${p.id == pacienteIdFiltro}"></option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="dataFiltro" class="form-label">Data</label>
+                <input id="dataFiltro" name="data" type="date" class="form-control" th:value="${dataFiltro}"/>
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Filtrar</button>
+                <a th:href="@{/consulta/list}" class="btn btn-outline-secondary">Limpar filtros</a>
+            </div>
+        </form>
+
         <div class="row g-3 mt-1">
             <div class="col-md-6">
                 <div class="alert alert-info mb-0" role="status">
@@ -55,12 +93,12 @@
                 <td th:text="${c.status.descricao}"></td>
                 <td>
                     <div class="d-flex justify-content-center align-items-center gap-2">
-                        <a th:if="${consultasGerenciaveis.contains(c.id_consulta)}"
+                        <a th:if="${consultasEditaveis.contains(c.id_consulta)}"
                            th:href="@{/consulta/edit/{id}(id=${c.id_consulta})}" class="btn btn-sm btn-outline-primary">
                             Editar
                         </a>
 
-                        <button th:if="${consultasGerenciaveis.contains(c.id_consulta) and c.status.name() != 'CANCELADA'}"
+                        <button th:if="${consultasGerenciaveis.contains(c.id_consulta) and c.status.name() != 'CANCELADA' and c.status.name() != 'CONCLUIDA'}"
                                 type="button" class="btn btn-sm btn-outline-danger"
                                 data-bs-toggle="modal" data-bs-target="#modalCancelarConsulta"
                                 th:attr="data-consulta-id=${c.id_consulta},data-horario-futuro=${consultasComHorarioFuturo.contains(c.id_consulta)}">
@@ -100,7 +138,7 @@
                             <p id="avisoCancelamentoConsulta" class="mb-3"></p>
 
                             <div id="opcoesDisponibilizarHorario" class="mb-3 d-none">
-                                <label class="form-label d-block">Deseja disponibilizar este horário para encaixe novamente na agenda?</label>
+                                <label class="form-label d-block">Deseja disponibilizar este horário novamente na agenda?</label>
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="disponibilizarHorario"
                                            id="disponibilizarHorarioSim" value="true"/>

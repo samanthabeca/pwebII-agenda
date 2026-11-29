@@ -31,9 +31,9 @@ public class AgendamentoAlteracaoService {
     }
 
     /**
-     * Mantém o registro da reserva e libera seu horário exclusivamente para
-     * encaixe. A agenda é bloqueada antes de reler o agendamento para que uma
-     * confirmação concorrente não seja perdida.
+     * Mantém o registro da reserva e libera seu horário. A agenda é bloqueada
+     * antes de reler o agendamento para que uma confirmação concorrente não
+     * seja perdida.
      */
     @Transactional
     public void cancelar(Long agendamentoId, Authentication autenticacao) {
@@ -51,7 +51,7 @@ public class AgendamentoAlteracaoService {
         }
 
         agendamento.setStatus(StatusAgendamento.CANCELADO);
-        agenda.setStatus(StatusAgenda.DISPONIVEL_ENCAIXE);
+        agenda.setStatus(StatusAgenda.DISPONIVEL);
         agendamentoRep.save(agendamento);
         agendaRep.save(agenda);
     }
