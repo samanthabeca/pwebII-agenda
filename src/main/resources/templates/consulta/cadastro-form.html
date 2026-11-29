@@ -20,12 +20,13 @@
             </div>
 
             <div class="mb-3">
-                <label for="agendaId" class="form-label">Horário disponível para encaixe:</label>
+                <label for="agendaId" class="form-label">Horário disponível para consulta de encaixe:</label>
                 <select th:field="*{agendaId}" id="agendaId" class="form-select"
                         th:classappend="${#fields.hasErrors('agendaId')} ? 'is-invalid' : ''">
                     <option value="">-- Selecione um horário --</option>
                     <option th:each="a : ${agenda}" th:value="${a.id_agenda}"
-                            th:text="${a.medico.nome + ' — ' + #temporals.format(a.data, 'dd/MM/yyyy') + ' às ' + #temporals.format(a.horario, 'HH:mm')}"></option>
+                            th:text="${a.medico.nome + ' (' + a.medico.especialidade.nome + ') — '
+                            + #temporals.format(a.data, 'dd/MM/yyyy') + ' às ' + #temporals.format(a.horario, 'HH:mm')}"></option>
                 </select>
                 <div class="invalid-feedback" th:errors="*{agendaId}"></div>
             </div>

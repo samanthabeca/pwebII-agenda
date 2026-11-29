@@ -115,6 +115,12 @@ public class AgendaService {
                 medicoId, especialidadeId, data);
     }
 
+    public List<Agenda> listarEncaixesDisponiveis(Long medicoId, Long especialidadeId, LocalDate data) {
+        LocalDateTime agora = LocalDateTime.now();
+        return agendaRep.findDisponiveisParaReserva(StatusAgenda.DISPONIVEL_ENCAIXE,
+                agora.toLocalDate(), agora.toLocalTime(), medicoId, especialidadeId, data);
+    }
+
     public List<Medico> listarMedicosParaFiltro() {
         return medicoRep.findAllByOrderByNomeAsc();
     }

@@ -1,6 +1,8 @@
 package br.edu.ifto.pwebII.model.jdbc.repository;
 
 import br.edu.ifto.pwebII.model.entity.Agendamento;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,20 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
     List<Agendamento> findAllByAgendaId(@Param("idAgenda") Long idAgenda);
 
     List<Agendamento> findAllByPaciente_Id(Long idPaciente);
+
+    @Query("select agendamento.agenda.id_agenda from Agendamento agendamento where agendamento.id_agendamento = :id")
+    java.util.Optional<Long> findAgendaIdById(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select agendamento
+            from Agendamento agendamento
+            join fetch agendamento.agenda agenda
+            join fetch agenda.medico
+            join fetch agendamento.paciente
+            where agendamento.id_agendamento = :id
+            """)
+    java.util.Optional<Agendamento> findByIdComBloqueio(@Param("id") Long id);
 
     @Query("""
             select agendamento

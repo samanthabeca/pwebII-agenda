@@ -1,6 +1,7 @@
 package br.edu.ifto.pwebII.controller;
 
 import br.edu.ifto.pwebII.model.dto.CadastroConsultaForm;
+import br.edu.ifto.pwebII.model.dto.CancelamentoConsultaForm;
 import br.edu.ifto.pwebII.model.entity.Agenda;
 import br.edu.ifto.pwebII.model.entity.Agendamento;
 import br.edu.ifto.pwebII.model.entity.Consulta;
@@ -14,6 +15,8 @@ import br.edu.ifto.pwebII.model.jdbc.repository.AgendamentoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.MedicoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.PacienteRepository;
+import br.edu.ifto.pwebII.service.ConsultaCancelamentoService;
+import br.edu.ifto.pwebII.service.RegraAgendaException;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -46,20 +50,26 @@ public class ConsultaController {
     private final MedicoRepository medicoRep;
     private final AgendaRepository agendaRep;
     private final AgendamentoRepository agendamentoRep;
+    private final ConsultaCancelamentoService consultaCancelamentoService;
 
     @Autowired
     public ConsultaController(ConsultaRepository consultaRep, PacienteRepository pacienteRep, MedicoRepository medicoRep,
-                              AgendaRepository agendaRep, AgendamentoRepository agendamentoRep) {
+                              AgendaRepository agendaRep, AgendamentoRepository agendamentoRep,
+                              ConsultaCancelamentoService consultaCancelamentoService) {
         this.consultaRep = consultaRep;
         this.pacienteRep = pacienteRep;
         this.medicoRep = medicoRep;
         this.agendaRep = agendaRep;
         this.agendamentoRep = agendamentoRep;
+        this.consultaCancelamentoService = consultaCancelamentoService;
     }
 
     @GetMapping("/form")
     public ModelAndView form(@ModelAttribute("cadastroConsulta") CadastroConsultaForm cadastroConsulta,
-                             ModelMap model) {
+                             @RequestParam(required = false) Long agendaId, ModelMap model) {
+        if (cadastroConsulta.getAgendaId() == null && agendaId != null) {
+            cadastroConsulta.setAgendaId(agendaId);
+        }
         carregarDadosDoCadastroManual(model);
         return new ModelAndView("consulta/cadastro-form", model);
     }
@@ -71,6 +81,7 @@ public class ConsultaController {
         model.addAttribute("totalConsultas", consultas.size());
         model.addAttribute("valorTotal", calcularValorTotal(consultas));
         model.addAttribute("consultasGerenciaveis", consultasGerenciaveis(consultas));
+        model.addAttribute("consultasComHorarioFuturo", consultasComHorarioFuturo(consultas));
         return new ModelAndView("consulta/list", model);
     }
 
@@ -119,16 +130,28 @@ public class ConsultaController {
      */
     @PostMapping("/remove/{id}")
     public String remove(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
-        Consulta consulta = consultaRep.findById(id).orElse(null);
-        if (consulta == null) {
-            redirectAttributes.addFlashAttribute("mensagemErro", "Não foi possível excluir a consulta.");
-        } else if (!podeGerenciarConsulta(consulta)) {
-            redirectAttributes.addFlashAttribute("mensagemErro", "Você não tem permissão para excluir esta consulta.");
-        } else {
-            consultaRep.delete(consulta);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Consulta excluída com sucesso!");
+        redirectAttributes.addFlashAttribute("mensagemErro",
+                "Consultas não podem ser excluídas. Use o cancelamento para preservar o histórico.");
+        return "redirect:/consulta/list";
+    }
+
+    @PostMapping("/cancelar")
+    public String cancelar(@Valid @ModelAttribute CancelamentoConsultaForm cancelamentoConsulta,
+                           BindingResult resultado, RedirectAttributes redirectAttributes) {
+        if (resultado.hasErrors()) {
+            redirectAttributes.addFlashAttribute("mensagemErro", resultado.getAllErrors().getFirst().getDefaultMessage());
+            return "redirect:/consulta/list";
         }
 
+        try {
+            boolean horarioLiberado = consultaCancelamentoService.cancelar(cancelamentoConsulta,
+                    SecurityContextHolder.getContext().getAuthentication());
+            redirectAttributes.addFlashAttribute("mensagemSucesso", horarioLiberado
+                    ? "Consulta cancelada e horário disponibilizado para encaixe."
+                    : "Consulta cancelada com sucesso.");
+        } catch (RegraAgendaException e) {
+            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
+        }
         return "redirect:/consulta/list";
     }
 
@@ -195,6 +218,7 @@ public class ConsultaController {
         model.addObject("totalConsultas", listaFiltrada.size());
         model.addObject("valorTotal", calcularValorTotal(listaFiltrada));
         model.addObject("consultasGerenciaveis", consultasGerenciaveis(listaFiltrada));
+        model.addObject("consultasComHorarioFuturo", consultasComHorarioFuturo(listaFiltrada));
         model.setViewName("consulta/list");
 
         return model;
@@ -215,6 +239,7 @@ public class ConsultaController {
         model.addObject("totalConsultas", listaFiltrada.size());
         model.addObject("valorTotal", calcularValorTotal(listaFiltrada));
         model.addObject("consultasGerenciaveis", consultasGerenciaveis(listaFiltrada));
+        model.addObject("consultasComHorarioFuturo", consultasComHorarioFuturo(listaFiltrada));
         model.setViewName("consulta/list");
 
         return model;
@@ -249,6 +274,14 @@ public class ConsultaController {
                 .collect(Collectors.toSet());
     }
 
+    private Set<Long> consultasComHorarioFuturo(List<Consulta> consultas) {
+        LocalDateTime agora = LocalDateTime.now();
+        return consultas.stream()
+                .filter(consulta -> consulta.getAgendamento() != null && consulta.getData().isAfter(agora))
+                .map(Consulta::getId_consulta)
+                .collect(Collectors.toSet());
+    }
+
     private boolean podeGerenciarConsulta(Consulta consulta) {
         Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
         if (autenticacao == null || !autenticacao.isAuthenticated()) {
@@ -279,7 +312,14 @@ public class ConsultaController {
 
     private void carregarDadosDoCadastroManual(ModelMap model) {
         model.addAttribute("paciente", pacienteRep.findAll());
-        model.addAttribute("agenda", agendaRep.findAllByStatusOrderByDataAscHorarioAsc(StatusAgenda.DISPONIVEL_ENCAIXE));
+        LocalDateTime agora = LocalDateTime.now();
+        Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
+        Long medicoId = medicoEstaRestritoAPropriaAgenda(autenticacao)
+                ? medicoRep.findByEmailIgnoreCase(autenticacao.getName()).map(Medico::getId).orElse(-1L)
+                : null;
+        model.addAttribute("agenda", agendaRep.findDisponiveisParaConsultaEncaixe(
+                List.of(StatusAgenda.DISPONIVEL, StatusAgenda.DISPONIVEL_ENCAIXE),
+                agora.toLocalDate(), agora.toLocalTime(), medicoId));
     }
 
     private void garantirRelacionamentos(Consulta consulta) {
@@ -312,13 +352,15 @@ public class ConsultaController {
             return null;
         }
 
-        Agenda agenda = agendaRep.findById(cadastroConsulta.getAgendaId()).orElse(null);
+        Agenda agenda = agendaRep.findByIdComBloqueio(cadastroConsulta.getAgendaId()).orElse(null);
         if (agenda == null) {
             resultado.rejectValue("agendaId", "consulta.agenda.invalida", "O horário selecionado não existe.");
             return null;
         }
-        if (agenda.getStatus() != StatusAgenda.DISPONIVEL_ENCAIXE) {
-            resultado.rejectValue("agendaId", "consulta.agenda.indisponivel", "O horário selecionado não está disponível para encaixe.");
+        if (agenda.getStatus() != StatusAgenda.DISPONIVEL_ENCAIXE
+                && agenda.getStatus() != StatusAgenda.DISPONIVEL) {
+            resultado.rejectValue("agendaId", "consulta.agenda.indisponivel",
+                    "O horário selecionado não está disponível para consulta de encaixe.");
         }
         if (agenda.getData().atTime(agenda.getHorario()).isBefore(LocalDateTime.now())) {
             resultado.rejectValue("agendaId", "consulta.agenda.passada", "Não é possível criar uma consulta em horário passado.");
@@ -343,18 +385,25 @@ public class ConsultaController {
     private boolean podeCriarConsultaManual() {
         Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
         return autenticacao != null && autenticacao.isAuthenticated()
-                && (possuiPerfil(autenticacao, "ROLE_MEDICO") || possuiPerfil(autenticacao, "ROLE_SECRETARIA"));
+                && (possuiPerfil(autenticacao, "ROLE_MEDICO") || possuiPerfil(autenticacao, "ROLE_SECRETARIA")
+                || possuiPerfil(autenticacao, "ROLE_ADMIN"));
     }
 
     private boolean medicoPodeUsarAgenda(Agenda agenda) {
         Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
-        if (autenticacao == null || !possuiPerfil(autenticacao, "ROLE_MEDICO")) {
+        if (!medicoEstaRestritoAPropriaAgenda(autenticacao)) {
             return true;
         }
 
         return medicoRep.findByEmailIgnoreCase(autenticacao.getName())
                 .map(medico -> medico.getId().equals(agenda.getMedico().getId()))
                 .orElse(false);
+    }
+
+    private boolean medicoEstaRestritoAPropriaAgenda(Authentication autenticacao) {
+        return autenticacao != null && possuiPerfil(autenticacao, "ROLE_MEDICO")
+                && !possuiPerfil(autenticacao, "ROLE_ADMIN")
+                && !possuiPerfil(autenticacao, "ROLE_SECRETARIA");
     }
 
     private void preservarVinculoDoAgendamento(Consulta consulta, Consulta consultaPersistida,

@@ -47,6 +47,10 @@
                     <strong>Observação:</strong>
                     <p class="text-muted" th:text="${consulta.observacao}"></p>
                 </div>
+                <div th:if="${consulta.motivoCancelamento != null}" class="mb-3">
+                    <strong>Motivo do cancelamento:</strong>
+                    <p class="text-muted" th:text="${consulta.motivoCancelamento}"></p>
+                </div>
             </div>
             <div class="card-footer">
                 <a th:if="${podeGerenciarConsulta}" th:href="@{/consulta/edit/{id}(id=${consulta.id_consulta})}"
