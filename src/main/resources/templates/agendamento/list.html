@@ -12,6 +12,56 @@
 
         <div th:replace="~{fragments/mensagens :: mensagens}"></div>
 
+        <form th:action="@{${paginaListagem}}" method="get" class="row g-3 mt-1 mb-4">
+            <div class="col-12 col-md-6 col-lg-5">
+                <label for="especialidadeIdFiltro" class="form-label">Especialidade</label>
+                <select id="especialidadeIdFiltro" name="especialidadeId" class="form-select"
+                        th:disabled="${filtrosMedicoFixos}">
+                    <option value="">Todas as especialidades</option>
+                    <option th:each="e : ${especialidadesFiltro}" th:value="${e.id_especialidade}" th:text="${e.nome}"
+                            th:selected="${e.id_especialidade == especialidadeIdFiltro}"></option>
+                </select>
+                <input th:if="${filtrosMedicoFixos}" type="hidden" name="especialidadeId"
+                       th:value="${especialidadeIdFiltro}"/>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <label for="medicoIdFiltro" class="form-label">Médico</label>
+                <select id="medicoIdFiltro" name="medicoId" class="form-select"
+                        th:disabled="${filtrosMedicoFixos}">
+                    <option value="">Todos os médicos</option>
+                    <option th:each="m : ${medicosFiltro}" th:value="${m.id}" th:text="${m.nome}"
+                            th:selected="${m.id == medicoIdFiltro}"></option>
+                </select>
+                <input th:if="${filtrosMedicoFixos}" type="hidden" name="medicoId"
+                       th:value="${medicoIdFiltro}"/>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <label for="pacienteIdFiltro" class="form-label">Paciente</label>
+                <select id="pacienteIdFiltro" name="pacienteId" class="form-select">
+                    <option value="">Todos os pacientes</option>
+                    <option th:each="p : ${pacientesFiltro}" th:value="${p.id}" th:text="${p.nome}"
+                            th:selected="${p.id == pacienteIdFiltro}"></option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <label for="statusFiltro" class="form-label">Status</label>
+                <select id="statusFiltro" name="status" class="form-select">
+                    <option value="TODOS" th:selected="${statusFiltro == 'TODOS'}">Todos os status</option>
+                    <option th:each="s : ${statusAgendamentos}" th:value="${s.name()}"
+                            th:selected="${s.name() == statusFiltro}"
+                            th:text="${s.name() == 'AGENDADO' ? 'Aguardando confirmação de presença' : s.descricao}"></option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <label for="dataFiltro" class="form-label">Dia</label>
+                <input id="dataFiltro" name="data" type="date" class="form-control" th:value="${dataFiltro}"/>
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Filtrar</button>
+                <a th:href="@{${paginaListagem}}" class="btn btn-outline-secondary">Limpar filtros</a>
+            </div>
+        </form>
+
         <div class="alert alert-info mt-3" role="status">
             Total de agendamentos: <strong th:text="${totalAgendamentos}">0</strong>
         </div>
