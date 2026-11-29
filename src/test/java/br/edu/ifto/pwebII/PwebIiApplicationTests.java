@@ -42,6 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -180,6 +181,8 @@ class PwebIiApplicationTests {
 
 		assertEquals(StatusAgendamento.CANCELADO,
 				agendamentoRepository.findById(reservaCancelada.getId_agendamento()).orElseThrow().getStatus());
+		assertEquals("Cancelado pelo próprio paciente.", agendamentoRepository
+				.findById(reservaCancelada.getId_agendamento()).orElseThrow().getMotivoCancelamento());
 		assertEquals(StatusAgenda.DISPONIVEL,
 				agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
 
@@ -197,6 +200,148 @@ class PwebIiApplicationTests {
 		assertEquals(StatusAgenda.AGENDADO,
 				agendaRepository.findById(agenda.getId_agenda()).orElseThrow().getStatus());
 		assertEquals(2, agendamentoRepository.findAllByAgendaId(agenda.getId_agenda()).size());
+	}
+
+	@Test
+	@Transactional
+	void deveCancelarAgendamentoPassadoDoPacienteSemLiberarHorario() throws Exception {
+		Agenda agendaPassada = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().minusDays(1), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamento = criarAgendamento(agendaPassada);
+
+		mockMvc.perform(post("/agendamento/{id}/cancelar", agendamento.getId_agendamento())
+				.with(user(usuarioDetailsService.loadUserByUsername("rui@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/agendamento/meus"))
+				.andExpect(flash().attribute("mensagemSucesso", "Agendamento cancelado com sucesso"));
+
+		assertEquals(StatusAgendamento.CANCELADO,
+				agendamentoRepository.findById(agendamento.getId_agendamento()).orElseThrow().getStatus());
+		assertEquals(StatusAgenda.AGENDADO,
+				agendaRepository.findById(agendaPassada.getId_agenda()).orElseThrow().getStatus());
+	}
+
+	@Test
+	@Transactional
+	void devePermitirConfirmacaoECancelamentoPeloPacienteSemCriarConsulta() throws Exception {
+		Agenda agendaConfirmacao = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(60), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoConfirmacao = criarAgendamento(agendaConfirmacao);
+		agendamentoConfirmacao.setTokenConfirmacaoPresenca(java.util.UUID.randomUUID().toString());
+		agendamentoConfirmacao.setExpiracaoTokenConfirmacao(java.time.LocalDateTime.now().plusMinutes(10));
+		agendamentoRepository.save(agendamentoConfirmacao);
+		long consultasAntes = consultaRepository.count();
+
+		mockMvc.perform(get("/confirmacao-presenca")
+				.param("token", agendamentoConfirmacao.getTokenConfirmacaoPresenca()))
+				.andExpect(status().isOk())
+				.andExpect(view().name("confirmacao-presenca/form"))
+				.andExpect(content().string(containsString("Confirmar presença")))
+				.andExpect(content().string(containsString("logo.png")));
+
+		mockMvc.perform(post("/confirmacao-presenca/confirmar")
+				.with(csrf())
+				.param("token", agendamentoConfirmacao.getTokenConfirmacaoPresenca()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/confirmacao-presenca/resultado"));
+		assertEquals(StatusAgendamento.CONFIRMADO, agendamentoRepository
+				.findById(agendamentoConfirmacao.getId_agendamento()).orElseThrow().getStatus());
+		assertEquals(consultasAntes, consultaRepository.count());
+
+		Agenda agendaCancelamento = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(61), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoCancelamento = criarAgendamento(agendaCancelamento);
+		agendamentoCancelamento.setTokenConfirmacaoPresenca(java.util.UUID.randomUUID().toString());
+		agendamentoCancelamento.setExpiracaoTokenConfirmacao(java.time.LocalDateTime.now().plusMinutes(10));
+		agendamentoRepository.save(agendamentoCancelamento);
+
+		mockMvc.perform(post("/confirmacao-presenca/cancelar")
+				.with(csrf())
+				.param("token", agendamentoCancelamento.getTokenConfirmacaoPresenca()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/confirmacao-presenca/resultado"));
+		assertEquals(StatusAgendamento.CANCELADO, agendamentoRepository
+				.findById(agendamentoCancelamento.getId_agendamento()).orElseThrow().getStatus());
+		assertEquals(StatusAgenda.DISPONIVEL, agendaRepository
+				.findById(agendaCancelamento.getId_agenda()).orElseThrow().getStatus());
+		assertEquals("Cancelado pelo próprio paciente.", agendamentoRepository
+				.findById(agendamentoCancelamento.getId_agendamento()).orElseThrow().getMotivoCancelamento());
+
+		Agenda agendaPerfil = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(62), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoPerfil = criarAgendamento(agendaPerfil);
+		mockMvc.perform(post("/agendamento/{id}/confirmar-presenca", agendamentoPerfil.getId_agendamento())
+				.with(user(usuarioDetailsService.loadUserByUsername("rui@mail.com")))
+				.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/agendamento/meus"));
+		assertEquals(StatusAgendamento.CONFIRMADO,
+				agendamentoRepository.findById(agendamentoPerfil.getId_agendamento()).orElseThrow().getStatus());
+	}
+
+	@Test
+	@Transactional
+	void deveCancelarAgendamentoDaClinicaConformeDecisaoSobreHorario() throws Exception {
+		Agenda futuroMantido = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(50), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoMantido = criarAgendamento(futuroMantido);
+		assertFalse(agendamentoAlteracaoService.cancelar(agendamentoMantido.getId_agendamento(), false,
+				"Horário utilizado para outra consulta.", autenticacaoSecretaria()));
+		assertEquals(StatusAgendamento.CANCELADO,
+				agendamentoRepository.findById(agendamentoMantido.getId_agendamento()).orElseThrow().getStatus());
+		assertEquals(StatusAgenda.AGENDADO,
+				agendaRepository.findById(futuroMantido.getId_agenda()).orElseThrow().getStatus());
+		assertEquals("Horário utilizado para outra consulta.", agendamentoRepository
+				.findById(agendamentoMantido.getId_agendamento()).orElseThrow().getMotivoCancelamento());
+
+		Agenda futuroLiberado = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(51), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoLiberado = criarAgendamento(futuroLiberado);
+		assertTrue(agendamentoAlteracaoService.cancelar(agendamentoLiberado.getId_agendamento(), true,
+				"Paciente solicitou cancelamento.", autenticacaoSecretaria()));
+		assertEquals(StatusAgenda.DISPONIVEL,
+				agendaRepository.findById(futuroLiberado.getId_agenda()).orElseThrow().getStatus());
+
+		Agenda passado = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().minusDays(1), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoPassado = criarAgendamento(passado);
+		assertFalse(agendamentoAlteracaoService.cancelar(agendamentoPassado.getId_agendamento(), null,
+				"Paciente não compareceu.", autenticacaoSecretaria()));
+		assertEquals(StatusAgenda.AGENDADO,
+				agendaRepository.findById(passado.getId_agenda()).orElseThrow().getStatus());
+
+		Agenda agendaDaMedica = agendaRepository.save(
+				criarAgenda(6L, LocalDate.now().plusDays(52), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoDaMedica = criarAgendamento(agendaDaMedica);
+		mockMvc.perform(post("/agendamento/{id}/cancelar", agendamentoDaMedica.getId_agendamento())
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com")))
+				.with(csrf())
+				.param("disponibilizarHorario", "true")
+				.param("motivoCancelamento", "Paciente desistiu do atendimento."))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(view().name("redirect:/agendamento/medico"));
+		assertEquals(StatusAgenda.DISPONIVEL,
+				agendaRepository.findById(agendaDaMedica.getId_agenda()).orElseThrow().getStatus());
+		assertEquals("Paciente desistiu do atendimento.", agendamentoRepository
+				.findById(agendamentoDaMedica.getId_agendamento()).orElseThrow().getMotivoCancelamento());
+
+		Agenda agendaDeOutroMedico = agendaRepository.save(
+				criarAgenda(7L, LocalDate.now().plusDays(53), LocalTime.of(8, 0), StatusAgenda.AGENDADO));
+		Agendamento agendamentoDeOutroMedico = criarAgendamento(agendaDeOutroMedico);
+		assertThrows(RegraAgendaException.class, () -> agendamentoAlteracaoService.cancelar(
+				agendamentoDeOutroMedico.getId_agendamento(), true, "Sem permissão", autenticacaoMedicoMaria()));
+
+		mockMvc.perform(get("/agendamento/list")
+				.with(user(usuarioDetailsService.loadUserByUsername("analima@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("modalCancelarAgendamento")))
+				.andExpect(content().string(containsString("motivoCancelamento")))
+				.andExpect(content().string(containsString("name=\"_csrf\"")));
+		mockMvc.perform(get("/agendamento/medico")
+				.with(user(usuarioDetailsService.loadUserByUsername("maria@mail.com"))))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("modalCancelarAgendamento")));
 	}
 
 	@Test
@@ -361,6 +506,14 @@ class PwebIiApplicationTests {
 		consulta.setObservacao(observacao);
 		consulta.setStatus(StatusConsulta.CRIADA);
 		return consulta;
+	}
+
+	private Agendamento criarAgendamento(Agenda agenda) {
+		Agendamento agendamento = new Agendamento();
+		agendamento.setAgenda(agenda);
+		agendamento.setPaciente(pacienteRepository.findByEmailIgnoreCase("rui@mail.com").orElseThrow());
+		agendamento.setStatus(StatusAgendamento.AGENDADO);
+		return agendamentoRepository.save(agendamento);
 	}
 
 	private CancelamentoConsultaForm cancelamento(Long consultaId, String motivo, boolean disponibilizarHorario) {

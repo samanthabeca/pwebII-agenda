@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "tb_agendamento")
@@ -37,6 +38,16 @@ public class Agendamento implements Serializable {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StatusAgendamento status = StatusAgendamento.AGENDADO;
+
+    @Column(length = 500)
+    private String motivoCancelamento;
+
+    @Column(unique = true, length = 36)
+    private String tokenConfirmacaoPresenca;
+
+    private LocalDateTime expiracaoTokenConfirmacao;
+
+    private LocalDateTime lembreteConfirmacaoEnviadoEm;
 
     // Uma reserva gera, no máximo, uma consulta.
     @OneToOne(mappedBy = "agendamento")
@@ -72,6 +83,38 @@ public class Agendamento implements Serializable {
 
     public void setStatus(StatusAgendamento status) {
         this.status = status;
+    }
+
+    public String getMotivoCancelamento() {
+        return motivoCancelamento;
+    }
+
+    public void setMotivoCancelamento(String motivoCancelamento) {
+        this.motivoCancelamento = motivoCancelamento;
+    }
+
+    public String getTokenConfirmacaoPresenca() {
+        return tokenConfirmacaoPresenca;
+    }
+
+    public void setTokenConfirmacaoPresenca(String tokenConfirmacaoPresenca) {
+        this.tokenConfirmacaoPresenca = tokenConfirmacaoPresenca;
+    }
+
+    public LocalDateTime getExpiracaoTokenConfirmacao() {
+        return expiracaoTokenConfirmacao;
+    }
+
+    public void setExpiracaoTokenConfirmacao(LocalDateTime expiracaoTokenConfirmacao) {
+        this.expiracaoTokenConfirmacao = expiracaoTokenConfirmacao;
+    }
+
+    public LocalDateTime getLembreteConfirmacaoEnviadoEm() {
+        return lembreteConfirmacaoEnviadoEm;
+    }
+
+    public void setLembreteConfirmacaoEnviadoEm(LocalDateTime lembreteConfirmacaoEnviadoEm) {
+        this.lembreteConfirmacaoEnviadoEm = lembreteConfirmacaoEnviadoEm;
     }
 
     public Consulta getConsulta() {

@@ -47,6 +47,8 @@
                             <span th:case="'REALIZADO'" class="badge text-bg-success">Realizado</span>
                             <span th:case="'CANCELADO'" class="badge text-bg-secondary">Cancelado</span>
                         </span>
+                        <small th:if="${a.status.name() == 'CANCELADO' and a.motivoCancelamento != null}"
+                               class="d-block text-muted mt-1" th:text="${'Motivo: ' + a.motivoCancelamento}"></small>
                     </td>
                     <td class="text-center">
                         <div class="d-flex justify-content-center gap-2">
@@ -57,10 +59,16 @@
                                     Confirmar presença
                                 </button>
                             </form>
-                            <form th:if="${podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
+                            <button th:if="${cancelamentoComDecisaoDeHorario and podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
+                                    type="button" class="btn btn-sm btn-outline-danger"
+                                    data-bs-toggle="modal" data-bs-target="#modalCancelarAgendamento"
+                                    th:attr="data-cancelar-url=@{/agendamento/{id}/cancelar(id=${a.id_agendamento})},data-horario-futuro=${agendamentosComHorarioFuturo.contains(a.id_agendamento)}">
+                                Cancelar
+                            </button>
+                            <form th:if="${not cancelamentoComDecisaoDeHorario and podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
                                   th:action="@{/agendamento/{id}/cancelar(id=${a.id_agendamento})}" method="post">
                                 <button type="submit" class="btn btn-sm btn-outline-danger"
-                                        onclick="return confirm('Cancelar este agendamento e disponibilizar o horário novamente?');">
+                                        onclick="return confirm('Cancelar este agendamento?');">
                                     Cancelar
                                 </button>
                             </form>
@@ -75,7 +83,49 @@
         </div>
 
         <button type="button" class="btn btn-secondary" onclick="window.history.back()">Voltar</button>
+
+        <div th:if="${cancelamentoComDecisaoDeHorario}" class="modal fade" id="modalCancelarAgendamento" tabindex="-1"
+             aria-labelledby="tituloModalCancelarAgendamento" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form id="formCancelarAgendamento" method="post">
+                        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                        <div class="modal-header">
+                            <h1 class="modal-title fs-5" id="tituloModalCancelarAgendamento">Cancelar agendamento</h1>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <p id="avisoCancelamentoAgendamento" class="mb-3"></p>
+                            <div class="mb-3">
+                                <label for="motivoCancelamentoAgendamento" class="form-label">Motivo do cancelamento</label>
+                                <textarea id="motivoCancelamentoAgendamento" name="motivoCancelamento" class="form-control"
+                                          rows="3" maxlength="500" required
+                                          placeholder="Informe o motivo do cancelamento."></textarea>
+                            </div>
+                            <div id="opcoesDisponibilizarHorarioAgendamento" class="mb-3 d-none">
+                                <label class="form-label d-block">Deseja disponibilizar este horário novamente na agenda?</label>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="disponibilizarHorario"
+                                           id="disponibilizarHorarioAgendamentoSim" value="true">
+                                    <label class="form-check-label" for="disponibilizarHorarioAgendamentoSim">Sim</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="disponibilizarHorario"
+                                           id="disponibilizarHorarioAgendamentoNao" value="false">
+                                    <label class="form-check-label" for="disponibilizarHorarioAgendamentoNao">Não</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Voltar</button>
+                            <button type="submit" class="btn btn-outline-danger">Cancelar agendamento</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
     </div>
+    <script th:if="${cancelamentoComDecisaoDeHorario}" th:src="@{/js/agendamento-cancelamento.js}"></script>
 </main>
 </body>
 </html>

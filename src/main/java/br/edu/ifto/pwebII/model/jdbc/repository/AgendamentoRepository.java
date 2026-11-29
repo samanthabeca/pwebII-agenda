@@ -36,6 +36,40 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
             join fetch agendamento.agenda agenda
             join fetch agenda.medico medico
             join fetch medico.especialidade
+            join fetch agendamento.paciente
+            where agendamento.tokenConfirmacaoPresenca = :token
+            """)
+    java.util.Optional<Agendamento> findPorTokenConfirmacaoComDados(@Param("token") String token);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select agendamento
+            from Agendamento agendamento
+            join fetch agendamento.agenda agenda
+            join fetch agenda.medico
+            join fetch agendamento.paciente
+            where agendamento.tokenConfirmacaoPresenca = :token
+            """)
+    java.util.Optional<Agendamento> findPorTokenConfirmacaoComBloqueio(@Param("token") String token);
+
+    @Query("""
+            select agendamento
+            from Agendamento agendamento
+            join fetch agendamento.agenda agenda
+            join fetch agenda.medico medico
+            join fetch medico.especialidade
+            join fetch agendamento.paciente
+            where agendamento.status = :status
+              and agendamento.lembreteConfirmacaoEnviadoEm is null
+            """)
+    List<Agendamento> findPendentesDeLembrete(@Param("status") br.edu.ifto.pwebII.model.entity.StatusAgendamento status);
+
+    @Query("""
+            select agendamento
+            from Agendamento agendamento
+            join fetch agendamento.agenda agenda
+            join fetch agenda.medico medico
+            join fetch medico.especialidade
             join fetch agendamento.paciente paciente
             where paciente.id = :pacienteId
             order by agenda.data asc, agenda.horario asc

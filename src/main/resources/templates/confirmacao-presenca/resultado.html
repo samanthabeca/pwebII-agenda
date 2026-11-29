@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html th:replace="~{fragments/layout :: layout(~{::head}, ~{::main})}">
+<head th:replace="~{fragments/head :: head(~{},~{::title})}"><title>Confirmação de presença</title></head>
+<body>
+<main>
+    <div class="container mt-5">
+        <div th:replace="~{fragments/mensagens :: mensagens}"></div>
+        <a th:href="@{/}" class="btn btn-primary">Ir para a página inicial</a>
+    </div>
+</main>
+</body>
+</html>
