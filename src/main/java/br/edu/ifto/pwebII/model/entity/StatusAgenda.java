@@ -2,8 +2,7 @@ package br.edu.ifto.pwebII.model.entity;
 
 public enum StatusAgenda {
     AGENDADO("Agendado"),
-    DISPONIVEL("Disponível"),
-    DISPONIVEL_ENCAIXE("Disponível encaixe");
+    DISPONIVEL("Disponível");
 
     private final String descricao;
 

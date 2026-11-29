@@ -60,7 +60,7 @@
                             <form th:if="${podePrepararCancelamento and (a.status.name() == 'AGENDADO' or a.status.name() == 'CONFIRMADO')}"
                                   th:action="@{/agendamento/{id}/cancelar(id=${a.id_agendamento})}" method="post">
                                 <button type="submit" class="btn btn-sm btn-outline-danger"
-                                        onclick="return confirm('Cancelar este agendamento e liberar o horário para encaixe?');">
+                                        onclick="return confirm('Cancelar este agendamento e disponibilizar o horário novamente?');">
                                     Cancelar
                                 </button>
                             </form>

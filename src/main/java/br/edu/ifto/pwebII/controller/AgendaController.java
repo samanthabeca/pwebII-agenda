@@ -49,19 +49,22 @@ public class AgendaController {
                               @RequestParam(required = false) Long especialidadeId,
                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
                               ModelMap model) {
-        List<Medico> medicos = agendaService.listarMedicosParaFiltro();
-        List<Medico> medicosDaEspecialidade = especialidadeId == null ? List.of() : medicos.stream()
-                .filter(medico -> medico.getEspecialidade().getId_especialidade().equals(especialidadeId))
-                .toList();
+        Authentication autenticacao = autenticacao();
+        boolean equipe = agendaService.podeGerenciarAgendaDeQualquerMedico(autenticacao);
+        boolean medicoRestrito = agendaService.medicoEstaRestritoAPropriaAgenda(autenticacao);
+        List<Medico> medicos = equipe || medicoRestrito
+                ? agendaService.medicosPermitidos(autenticacao)
+                : agendaService.listarMedicosParaFiltro();
 
-        if (especialidadeId != null && medicoId == null && medicosDaEspecialidade.size() == 1) {
-            medicoId = medicosDaEspecialidade.getFirst().getId();
+        if (medicoRestrito && !medicos.isEmpty()) {
+            Medico medicoAutenticado = medicos.getFirst();
+            medicoId = medicoAutenticado.getId();
+            especialidadeId = medicoAutenticado.getEspecialidade().getId_especialidade();
         }
 
         boolean filtrosAplicados = medicoId != null || especialidadeId != null || data != null;
-        boolean especialidadeSemMedico = especialidadeId != null && medicoId == null;
-        boolean selecaoMedicoObrigatoria = especialidadeSemMedico && medicosDaEspecialidade.size() > 1;
-        List<Agenda> agendas = filtrosAplicados && !especialidadeSemMedico
+        boolean exibirHorarios = equipe || medicoRestrito || filtrosAplicados;
+        List<Agenda> agendas = exibirHorarios
                 ? agendaService.listarDisponiveisParaReserva(medicoId, especialidadeId, data)
                 : List.of();
         model.addAttribute("agenda", agendas);
@@ -71,38 +74,9 @@ public class AgendaController {
         model.addAttribute("medicoId", medicoId);
         model.addAttribute("especialidadeId", especialidadeId);
         model.addAttribute("data", data);
-        model.addAttribute("filtrosAplicados", filtrosAplicados);
-        model.addAttribute("especialidadeSemMedico", especialidadeSemMedico);
-        model.addAttribute("selecaoMedicoObrigatoria", selecaoMedicoObrigatoria);
-        return "agenda/disponiveis";
-    }
-
-    @GetMapping("/encaixes")
-    public String encaixes(@RequestParam(required = false) Long medicoId,
-                           @RequestParam(required = false) Long especialidadeId,
-                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
-                           ModelMap model) {
-        Authentication autenticacao = autenticacao();
-        List<Medico> medicos = agendaService.medicosPermitidos(autenticacao);
-        boolean medicoRestrito = agendaService.medicoEstaRestritoAPropriaAgenda(autenticacao);
-
-        if (medicoRestrito && !medicos.isEmpty()) {
-            Medico medicoAutenticado = medicos.getFirst();
-            medicoId = medicoAutenticado.getId();
-            especialidadeId = medicoAutenticado.getEspecialidade().getId_especialidade();
-        }
-
-        List<Agenda> agendas = agendaService.listarEncaixesDisponiveis(medicoId, especialidadeId, data);
-        model.addAttribute("agenda", agendas);
-        model.addAttribute("totalHorarios", agendas.size());
-        model.addAttribute("medico", medicos);
-        model.addAttribute("especialidade", especialidadeRep.findComMedicosOrderByNomeAsc());
-        model.addAttribute("medicoId", medicoId);
-        model.addAttribute("especialidadeId", especialidadeId);
-        model.addAttribute("data", data);
+        model.addAttribute("filtrosAplicados", exibirHorarios);
         model.addAttribute("medicoRestrito", medicoRestrito);
-        model.addAttribute("medicoAutenticado", medicoRestrito && !medicos.isEmpty() ? medicos.getFirst() : null);
-        return "agenda/encaixes";
+        return "agenda/disponiveis";
     }
 
     @PostMapping("/save")

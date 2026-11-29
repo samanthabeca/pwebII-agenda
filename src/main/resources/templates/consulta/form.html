@@ -91,6 +91,16 @@
                 <div class="invalid-feedback" th:errors="*{observacao}"></div>
             </div>
 
+            <div class="mb-3">
+                <label for="status" class="form-label">Status da consulta:</label>
+                <select th:field="*{status}" id="status" class="form-select"
+                        th:classappend="${#fields.hasErrors('status')} ? 'is-invalid' : ''">
+                    <option th:each="statusPermitido : ${statusPermitidos}"
+                            th:value="${statusPermitido.name()}" th:text="${statusPermitido.descricao}"></option>
+                </select>
+                <div class="invalid-feedback" th:errors="*{status}"></div>
+            </div>
+
             <div class="mt-3">
                 <input type="submit" value="Enviar" class="btn btn-primary">
                 <a th:href="@{/consulta/list}" class="btn btn-success">Listar</a>

@@ -12,6 +12,8 @@
 <main>
     <div class="container mt-5">
 
+        <div th:replace="~{fragments/mensagens :: mensagens}"></div>
+
         <div class="card shadow">
             <div class="card-header bg-primary text-white">
                 <h3 class="mb-0">Detalhes da Consulta #<span th:text="${consulta.id_consulta}"></span></h3>
@@ -44,16 +46,55 @@
                 </div>
 
                 <div class="mb-3">
-                    <strong>Observação:</strong>
+                    <strong>Observação administrativa:</strong>
                     <p class="text-muted" th:text="${consulta.observacao}"></p>
                 </div>
                 <div th:if="${consulta.motivoCancelamento != null}" class="mb-3">
                     <strong>Motivo do cancelamento:</strong>
                     <p class="text-muted" th:text="${consulta.motivoCancelamento}"></p>
                 </div>
+
+                <section th:if="${podeVisualizarProntuario}" class="border-top pt-4 mt-4">
+                    <h4>Prontuário do paciente</h4>
+
+                    <form th:if="${podeRegistrarProntuario}"
+                          th:action="@{/consulta/{id}/prontuario(id=${consulta.id_consulta})}" method="post" class="mb-4">
+                        <label for="conteudoProntuario" class="form-label">Novo registro desta consulta</label>
+                        <textarea id="conteudoProntuario" name="conteudo" class="form-control" rows="4" maxlength="4000"
+                                  placeholder="Registre as informações clínicas deste atendimento."></textarea>
+                        <div class="form-text">O registro será acrescentado ao histórico do paciente e não altera a observação administrativa.</div>
+                        <button type="submit" class="btn btn-primary mt-2">Adicionar ao prontuário</button>
+                    </form>
+
+                    <h5>Registros desta consulta</h5>
+                    <p th:if="${#lists.isEmpty(registrosDaConsulta)}" class="text-muted">Nenhuma informação de prontuário foi registrada nesta consulta.</p>
+                    <div th:each="registro : ${registrosDaConsulta}" class="card mb-2">
+                        <div class="card-body">
+                            <div class="small text-muted mb-2">
+                                <span th:text="${#temporals.format(registro.registradoEm, 'dd/MM/yyyy HH:mm')}"></span>
+                                <span> — </span><span th:text="${registro.medico.nome}"></span>
+                            </div>
+                            <p class="mb-0 text-break" th:text="${registro.conteudo}"></p>
+                        </div>
+                    </div>
+
+                    <h5 class="mt-4">Histórico completo do paciente</h5>
+                    <p th:if="${#lists.isEmpty(historicoProntuario)}" class="text-muted">O paciente ainda não possui registros de prontuário.</p>
+                    <div th:each="registro : ${historicoProntuario}" class="card mb-2">
+                        <div class="card-body">
+                            <div class="small text-muted mb-2">
+                                <span th:text="${#temporals.format(registro.registradoEm, 'dd/MM/yyyy HH:mm')}"></span>
+                                <span> — Consulta #</span><span th:text="${registro.consulta.id_consulta}"></span>
+                                <span> — </span><span th:text="${registro.medico.nome}"></span>
+                                <span> (</span><span th:text="${registro.medico.especialidade.nome}"></span><span>)</span>
+                            </div>
+                            <p class="mb-0 text-break" th:text="${registro.conteudo}"></p>
+                        </div>
+                    </div>
+                </section>
             </div>
             <div class="card-footer">
-                <a th:if="${podeGerenciarConsulta}" th:href="@{/consulta/edit/{id}(id=${consulta.id_consulta})}"
+                <a th:if="${podeEditarConsulta}" th:href="@{/consulta/edit/{id}(id=${consulta.id_consulta})}"
                    class="btn btn-warning">Editar</a>
                 <button type="button" class="btn btn-secondary" onclick="window.history.back()">Voltar</button>
             </div>

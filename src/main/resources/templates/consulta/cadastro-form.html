@@ -2,14 +2,14 @@
 <html th:replace="~{fragments/layout :: layout(~{::head}, ~{::main})}">
 
 <head th:replace="~{fragments/head :: head(~{},~{::title})}">
-    <title>Cadastro de Consulta de Encaixe</title>
+    <title>Cadastro de Consulta</title>
 </head>
 
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
 <main>
     <div class="container mt-5">
-        <h1>Cadastro de Consulta de Encaixe</h1>
+        <h1>Cadastro de Consulta</h1>
         <p class="text-muted">Use apenas após confirmar presencialmente o comparecimento do paciente.</p>
 
         <div th:replace="~{fragments/mensagens :: mensagens}"></div>
@@ -20,7 +20,7 @@
             </div>
 
             <div class="mb-3">
-                <label for="agendaId" class="form-label">Horário disponível para consulta de encaixe:</label>
+                <label for="agendaId" class="form-label">Horário disponível para consulta:</label>
                 <select th:field="*{agendaId}" id="agendaId" class="form-select"
                         th:classappend="${#fields.hasErrors('agendaId')} ? 'is-invalid' : ''">
                     <option value="">-- Selecione um horário --</option>

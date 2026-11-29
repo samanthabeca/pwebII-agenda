@@ -2,6 +2,7 @@ package br.edu.ifto.pwebII.controller;
 
 import br.edu.ifto.pwebII.model.dto.CadastroConsultaForm;
 import br.edu.ifto.pwebII.model.dto.CancelamentoConsultaForm;
+import br.edu.ifto.pwebII.model.dto.RegistroProntuarioForm;
 import br.edu.ifto.pwebII.model.entity.Agenda;
 import br.edu.ifto.pwebII.model.entity.Agendamento;
 import br.edu.ifto.pwebII.model.entity.Consulta;
@@ -15,7 +16,9 @@ import br.edu.ifto.pwebII.model.jdbc.repository.AgendamentoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.ConsultaRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.MedicoRepository;
 import br.edu.ifto.pwebII.model.jdbc.repository.PacienteRepository;
+import br.edu.ifto.pwebII.model.jdbc.repository.RegistroProntuarioRepository;
 import br.edu.ifto.pwebII.service.ConsultaCancelamentoService;
+import br.edu.ifto.pwebII.service.ProntuarioService;
 import br.edu.ifto.pwebII.service.RegraAgendaException;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -36,6 +39,7 @@ import org.springframework.validation.BindingResult;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -51,17 +55,23 @@ public class ConsultaController {
     private final AgendaRepository agendaRep;
     private final AgendamentoRepository agendamentoRep;
     private final ConsultaCancelamentoService consultaCancelamentoService;
+    private final RegistroProntuarioRepository registroProntuarioRep;
+    private final ProntuarioService prontuarioService;
 
     @Autowired
     public ConsultaController(ConsultaRepository consultaRep, PacienteRepository pacienteRep, MedicoRepository medicoRep,
                               AgendaRepository agendaRep, AgendamentoRepository agendamentoRep,
-                              ConsultaCancelamentoService consultaCancelamentoService) {
+                              ConsultaCancelamentoService consultaCancelamentoService,
+                              RegistroProntuarioRepository registroProntuarioRep,
+                              ProntuarioService prontuarioService) {
         this.consultaRep = consultaRep;
         this.pacienteRep = pacienteRep;
         this.medicoRep = medicoRep;
         this.agendaRep = agendaRep;
         this.agendamentoRep = agendamentoRep;
         this.consultaCancelamentoService = consultaCancelamentoService;
+        this.registroProntuarioRep = registroProntuarioRep;
+        this.prontuarioService = prontuarioService;
     }
 
     @GetMapping("/form")
@@ -75,13 +85,27 @@ public class ConsultaController {
     }
 
     @GetMapping("/list")
-    public ModelAndView listar(ModelMap model) {
-        List<Consulta> consultas = consultaRep.findAll();
+    public ModelAndView listar(@RequestParam(required = false, defaultValue = "ATIVAS") String status,
+                               @RequestParam(required = false) Long medicoId,
+                               @RequestParam(required = false) Long pacienteId,
+                               @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+                                       iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate data,
+                               ModelMap model) {
+        List<Consulta> consultas = consultaRep.findComFiltros(statusesParaFiltro(status), medicoId, pacienteId,
+                data == null ? null : data.atStartOfDay(), data == null ? null : data.plusDays(1).atStartOfDay());
         model.addAttribute("consulta", consultas);
         model.addAttribute("totalConsultas", consultas.size());
         model.addAttribute("valorTotal", calcularValorTotal(consultas));
         model.addAttribute("consultasGerenciaveis", consultasGerenciaveis(consultas));
+        model.addAttribute("consultasEditaveis", consultasEditaveis(consultas));
         model.addAttribute("consultasComHorarioFuturo", consultasComHorarioFuturo(consultas));
+        model.addAttribute("modoListaGeral", true);
+        model.addAttribute("medicosFiltro", medicoRep.findAllByOrderByNomeAsc());
+        model.addAttribute("pacientesFiltro", pacienteRep.findAll());
+        model.addAttribute("statusFiltro", statusNormalizado(status));
+        model.addAttribute("medicoIdFiltro", medicoId);
+        model.addAttribute("pacienteIdFiltro", pacienteId);
+        model.addAttribute("dataFiltro", data);
         return new ModelAndView("consulta/list", model);
     }
 
@@ -92,7 +116,7 @@ public class ConsultaController {
             resultado.reject("consulta.permissao.negada", "Você não tem permissão para cadastrar consultas manualmente.");
         }
 
-        Agenda agenda = buscarAgendaDeEncaixe(cadastroConsulta, resultado);
+        Agenda agenda = buscarAgendaDisponivel(cadastroConsulta, resultado);
         Paciente paciente = buscarPaciente(cadastroConsulta, resultado);
 
         if (resultado.hasErrors()) {
@@ -119,7 +143,7 @@ public class ConsultaController {
         agenda.setStatus(StatusAgenda.AGENDADO);
         agendaRep.save(agenda);
 
-        redirectAttribute.addFlashAttribute("mensagemSucesso", "Consulta de encaixe cadastrada com sucesso!");
+        redirectAttribute.addFlashAttribute("mensagemSucesso", "Consulta cadastrada com sucesso!");
         return "redirect:/consulta/list";
     }
 
@@ -147,7 +171,7 @@ public class ConsultaController {
             boolean horarioLiberado = consultaCancelamentoService.cancelar(cancelamentoConsulta,
                     SecurityContextHolder.getContext().getAuthentication());
             redirectAttributes.addFlashAttribute("mensagemSucesso", horarioLiberado
-                    ? "Consulta cancelada e horário disponibilizado para encaixe."
+                    ? "Consulta cancelada e horário disponibilizado novamente."
                     : "Consulta cancelada com sucesso.");
         } catch (RegraAgendaException e) {
             redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
@@ -167,10 +191,14 @@ public class ConsultaController {
             redirectAttributes.addFlashAttribute("mensagemErro", "Você não tem permissão para editar esta consulta.");
             return new ModelAndView("redirect:/consulta/list");
         }
+        if (consulta.getStatus() == StatusConsulta.CANCELADA || consulta.getStatus() == StatusConsulta.CONCLUIDA) {
+            redirectAttributes.addFlashAttribute("mensagemErro", "Consultas canceladas ou concluídas não podem ser alteradas.");
+            return new ModelAndView("redirect:/consulta/list");
+        }
 
         garantirRelacionamentos(consulta);
         model.addAttribute("consulta", consulta);
-        carregarDadosDoFormulario(model);
+        carregarDadosDoFormulario(model, consulta.getStatus());
 
         return new ModelAndView("consulta/form", model);
     }
@@ -190,11 +218,17 @@ public class ConsultaController {
             redirect.addFlashAttribute("mensagemErro", "Você não tem permissão para editar esta consulta.");
             return "redirect:/consulta/list";
         }
+        if (consultaPersistida.getStatus() == StatusConsulta.CANCELADA
+                || consultaPersistida.getStatus() == StatusConsulta.CONCLUIDA) {
+            redirect.addFlashAttribute("mensagemErro", "Consultas canceladas ou concluídas não podem ser alteradas.");
+            return "redirect:/consulta/list";
+        }
         preservarVinculoDoAgendamento(consulta, consultaPersistida, resultado);
+        validarTransicaoStatus(consulta.getStatus(), consultaPersistida.getStatus(), resultado);
         validarRelacionamentos(consulta, resultado);
 
         if (resultado.hasErrors()) {
-            carregarDadosDoFormulario(model);
+            carregarDadosDoFormulario(model, consultaPersistida.getStatus());
             return "consulta/form";
         }
 
@@ -218,6 +252,7 @@ public class ConsultaController {
         model.addObject("totalConsultas", listaFiltrada.size());
         model.addObject("valorTotal", calcularValorTotal(listaFiltrada));
         model.addObject("consultasGerenciaveis", consultasGerenciaveis(listaFiltrada));
+        model.addObject("consultasEditaveis", consultasEditaveis(listaFiltrada));
         model.addObject("consultasComHorarioFuturo", consultasComHorarioFuturo(listaFiltrada));
         model.setViewName("consulta/list");
 
@@ -239,6 +274,7 @@ public class ConsultaController {
         model.addObject("totalConsultas", listaFiltrada.size());
         model.addObject("valorTotal", calcularValorTotal(listaFiltrada));
         model.addObject("consultasGerenciaveis", consultasGerenciaveis(listaFiltrada));
+        model.addObject("consultasEditaveis", consultasEditaveis(listaFiltrada));
         model.addObject("consultasComHorarioFuturo", consultasComHorarioFuturo(listaFiltrada));
         model.setViewName("consulta/list");
 
@@ -254,11 +290,39 @@ public class ConsultaController {
             return new ModelAndView("redirect:/consulta/list");
         }
 
+        boolean podeVisualizarProntuario = podeVisualizarProntuario(consulta);
         model.addObject("consulta", consulta);
         model.addObject("podeGerenciarConsulta", podeGerenciarConsulta(consulta));
+        model.addObject("podeEditarConsulta", podeEditarConsulta(consulta));
+        model.addObject("podeVisualizarProntuario", podeVisualizarProntuario);
+        model.addObject("podeRegistrarProntuario", podeRegistrarProntuario(consulta));
+        if (podeVisualizarProntuario) {
+            model.addObject("registrosDaConsulta", registroProntuarioRep
+                    .findAllByConsultaIdOrderByRegistradoEmAsc(consulta.getId_consulta()));
+            model.addObject("historicoProntuario", registroProntuarioRep
+                    .findAllByPacienteIdOrderByRegistradoEmDesc(consulta.getPaciente().getId()));
+        }
         model.setViewName("consulta/detail");
 
         return model;
+    }
+
+    @PostMapping("/{id}/prontuario")
+    public String registrarNoProntuario(@PathVariable("id") Long id,
+                                        @Valid @ModelAttribute RegistroProntuarioForm registroProntuario,
+                                        BindingResult resultado, RedirectAttributes redirectAttributes) {
+        if (resultado.hasErrors()) {
+            redirectAttributes.addFlashAttribute("mensagemErro", resultado.getAllErrors().getFirst().getDefaultMessage());
+            return "redirect:/consulta/" + id;
+        }
+
+        try {
+            prontuarioService.registrar(id, registroProntuario, SecurityContextHolder.getContext().getAuthentication());
+            redirectAttributes.addFlashAttribute("mensagemSucesso", "Registro adicionado ao prontuário do paciente.");
+        } catch (RegraAgendaException e) {
+            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
+        }
+        return "redirect:/consulta/" + id;
     }
 
     private BigDecimal calcularValorTotal(List<Consulta> consultas) {
@@ -274,12 +338,66 @@ public class ConsultaController {
                 .collect(Collectors.toSet());
     }
 
+    private Set<Long> consultasEditaveis(List<Consulta> consultas) {
+        return consultas.stream()
+                .filter(this::podeEditarConsulta)
+                .map(Consulta::getId_consulta)
+                .collect(Collectors.toSet());
+    }
+
+    private boolean podeEditarConsulta(Consulta consulta) {
+        return consulta.getStatus() != StatusConsulta.CANCELADA
+                && consulta.getStatus() != StatusConsulta.CONCLUIDA
+                && podeGerenciarConsulta(consulta);
+    }
+
+    private boolean podeRegistrarProntuario(Consulta consulta) {
+        Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
+        return consulta.getStatus() == StatusConsulta.EM_ATENDIMENTO
+                && autenticacao != null
+                && possuiPerfil(autenticacao, "ROLE_MEDICO")
+                && consulta.getMedico() != null
+                && consulta.getMedico().getEmail().equalsIgnoreCase(autenticacao.getName());
+    }
+
+    private boolean podeVisualizarProntuario(Consulta consulta) {
+        Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
+        if (autenticacao == null || !autenticacao.isAuthenticated()) {
+            return false;
+        }
+        return possuiPerfil(autenticacao, "ROLE_ADMIN")
+                || possuiPerfil(autenticacao, "ROLE_SECRETARIA")
+                || (possuiPerfil(autenticacao, "ROLE_MEDICO") && consulta.getMedico() != null
+                && consulta.getMedico().getEmail().equalsIgnoreCase(autenticacao.getName()));
+    }
+
     private Set<Long> consultasComHorarioFuturo(List<Consulta> consultas) {
         LocalDateTime agora = LocalDateTime.now();
         return consultas.stream()
                 .filter(consulta -> consulta.getAgendamento() != null && consulta.getData().isAfter(agora))
                 .map(Consulta::getId_consulta)
                 .collect(Collectors.toSet());
+    }
+
+    private List<StatusConsulta> statusesParaFiltro(String status) {
+        return switch (statusNormalizado(status)) {
+            case "CRIADA" -> List.of(StatusConsulta.CRIADA);
+            case "EM_ATENDIMENTO" -> List.of(StatusConsulta.EM_ATENDIMENTO);
+            case "CONCLUIDA" -> List.of(StatusConsulta.CONCLUIDA);
+            case "CANCELADA" -> List.of(StatusConsulta.CANCELADA);
+            case "TODAS" -> List.of(StatusConsulta.values());
+            default -> List.of(StatusConsulta.CRIADA, StatusConsulta.EM_ATENDIMENTO);
+        };
+    }
+
+    private String statusNormalizado(String status) {
+        if (status == null) {
+            return "ATIVAS";
+        }
+        return switch (status) {
+            case "CRIADA", "EM_ATENDIMENTO", "CONCLUIDA", "CANCELADA", "TODAS", "ATIVAS" -> status;
+            default -> "ATIVAS";
+        };
     }
 
     private boolean podeGerenciarConsulta(Consulta consulta) {
@@ -305,9 +423,33 @@ public class ConsultaController {
                 .anyMatch(authority -> authority.getAuthority().equals(perfil));
     }
 
-    private void carregarDadosDoFormulario(ModelMap model) {
+    private void carregarDadosDoFormulario(ModelMap model, StatusConsulta statusAtual) {
         model.addAttribute("paciente", pacienteRep.findAll());
         model.addAttribute("medico", medicoRep.findAll());
+        model.addAttribute("statusPermitidos", statusPermitidos(statusAtual));
+    }
+
+    private List<StatusConsulta> statusPermitidos(StatusConsulta statusAtual) {
+        if (statusAtual == null) {
+            return List.of();
+        }
+        return switch (statusAtual) {
+            case CRIADA -> List.of(StatusConsulta.CRIADA, StatusConsulta.EM_ATENDIMENTO);
+            case EM_ATENDIMENTO -> List.of(StatusConsulta.EM_ATENDIMENTO, StatusConsulta.CONCLUIDA);
+            case CONCLUIDA -> List.of(StatusConsulta.CONCLUIDA);
+            case CANCELADA -> List.of(StatusConsulta.CANCELADA);
+        };
+    }
+
+    private void validarTransicaoStatus(StatusConsulta statusInformado, StatusConsulta statusAtual,
+                                        BindingResult resultado) {
+        if (statusInformado == null || statusAtual == null) {
+            return;
+        }
+        if (!statusPermitidos(statusAtual).contains(statusInformado)) {
+            resultado.rejectValue("status", "consulta.status.transicao.invalida",
+                    "O status informado não é permitido para esta consulta.");
+        }
     }
 
     private void carregarDadosDoCadastroManual(ModelMap model) {
@@ -317,9 +459,8 @@ public class ConsultaController {
         Long medicoId = medicoEstaRestritoAPropriaAgenda(autenticacao)
                 ? medicoRep.findByEmailIgnoreCase(autenticacao.getName()).map(Medico::getId).orElse(-1L)
                 : null;
-        model.addAttribute("agenda", agendaRep.findDisponiveisParaConsultaEncaixe(
-                List.of(StatusAgenda.DISPONIVEL, StatusAgenda.DISPONIVEL_ENCAIXE),
-                agora.toLocalDate(), agora.toLocalTime(), medicoId));
+        model.addAttribute("agenda", agendaRep.findDisponiveisParaReserva(StatusAgenda.DISPONIVEL,
+                agora.toLocalDate(), agora.toLocalTime(), medicoId, null, null));
     }
 
     private void garantirRelacionamentos(Consulta consulta) {
@@ -347,7 +488,7 @@ public class ConsultaController {
         }
     }
 
-    private Agenda buscarAgendaDeEncaixe(CadastroConsultaForm cadastroConsulta, BindingResult resultado) {
+    private Agenda buscarAgendaDisponivel(CadastroConsultaForm cadastroConsulta, BindingResult resultado) {
         if (cadastroConsulta.getAgendaId() == null) {
             return null;
         }
@@ -357,10 +498,9 @@ public class ConsultaController {
             resultado.rejectValue("agendaId", "consulta.agenda.invalida", "O horário selecionado não existe.");
             return null;
         }
-        if (agenda.getStatus() != StatusAgenda.DISPONIVEL_ENCAIXE
-                && agenda.getStatus() != StatusAgenda.DISPONIVEL) {
+        if (agenda.getStatus() != StatusAgenda.DISPONIVEL) {
             resultado.rejectValue("agendaId", "consulta.agenda.indisponivel",
-                    "O horário selecionado não está disponível para consulta de encaixe.");
+                    "O horário selecionado não está disponível para consulta.");
         }
         if (agenda.getData().atTime(agenda.getHorario()).isBefore(LocalDateTime.now())) {
             resultado.rejectValue("agendaId", "consulta.agenda.passada", "Não é possível criar uma consulta em horário passado.");
@@ -432,6 +572,5 @@ public class ConsultaController {
         consulta.setPaciente(agendamento.getPaciente());
         consulta.setMedico(agenda.getMedico());
         consulta.setData(agenda.getData().atTime(agenda.getHorario()));
-        consulta.setStatus(consultaPersistida.getStatus());
     }
 }

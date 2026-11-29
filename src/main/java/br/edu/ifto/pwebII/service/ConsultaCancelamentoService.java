@@ -29,7 +29,7 @@ public class ConsultaCancelamentoService {
      * vinculada, a decisão de liberar o horário é revalidada dentro da mesma
      * transação e sob bloqueio pessimista da agenda.
      *
-     * @return true quando o horário foi liberado para encaixe
+     * @return true quando o horário foi disponibilizado novamente
      */
     @Transactional
     public boolean cancelar(CancelamentoConsultaForm form, Authentication autenticacao) {
@@ -37,8 +37,8 @@ public class ConsultaCancelamentoService {
                 .orElseThrow(() -> new RegraAgendaException("A consulta informada não existe mais."));
         validarPermissao(consulta, autenticacao);
 
-        if (consulta.getStatus() == StatusConsulta.CANCELADA) {
-            throw new RegraAgendaException("Esta consulta já foi cancelada.");
+        if (consulta.getStatus() == StatusConsulta.CANCELADA || consulta.getStatus() == StatusConsulta.CONCLUIDA) {
+            throw new RegraAgendaException("Consultas canceladas ou concluídas não podem ser canceladas.");
         }
 
         boolean horarioLiberado = false;
@@ -49,11 +49,11 @@ public class ConsultaCancelamentoService {
             boolean horarioFuturo = agenda.getData().atTime(agenda.getHorario()).isAfter(LocalDateTime.now());
 
             if (horarioFuturo && form.getDisponibilizarHorario() == null) {
-                throw new RegraAgendaException("Informe se o horário deve ser disponibilizado novamente para encaixe.");
+                throw new RegraAgendaException("Informe se o horário deve ser disponibilizado novamente.");
             }
 
             if (horarioFuturo && Boolean.TRUE.equals(form.getDisponibilizarHorario())) {
-                agenda.setStatus(StatusAgenda.DISPONIVEL_ENCAIXE);
+                agenda.setStatus(StatusAgenda.DISPONIVEL);
                 horarioLiberado = true;
             } else {
                 // Horários passados, ou utilizados apesar do cancelamento, continuam ocupados.
