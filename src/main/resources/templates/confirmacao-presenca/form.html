@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html th:replace="~{fragments/layout :: layout(~{::head}, ~{::main})}">
+<head th:replace="~{fragments/head :: head(~{},~{::title})}"><title>Confirmação de presença</title></head>
+<body>
+<main>
+    <div class="container mt-5">
+        <div th:replace="~{fragments/mensagens :: mensagens}"></div>
+        <div th:if="${agendamento != null}" class="card shadow">
+            <div class="card-header bg-primary text-white"><h2 class="mb-0">Confirmação de presença</h2></div>
+            <div class="card-body">
+                <p>Olá, <strong th:text="${agendamento.paciente.nome}"></strong>.</p>
+                <p>Seu atendimento com <strong th:text="${agendamento.agenda.medico.nome}"></strong>
+                    (<span th:text="${agendamento.agenda.medico.especialidade.nome}"></span>) será em
+                    <strong th:text="${#temporals.format(agendamento.agenda.data, 'dd/MM/yyyy')}"></strong> às
+                    <strong th:text="${#temporals.format(agendamento.agenda.horario, 'HH:mm')}"></strong>.</p>
+                <p class="text-muted">A confirmação registra apenas sua presença; a consulta será preparada pela equipe da clínica no momento do atendimento.</p>
+                <div class="d-flex gap-2">
+                    <form th:action="@{/confirmacao-presenca/confirmar}" method="post">
+                        <input type="hidden" name="token" th:value="${token}">
+                        <button type="submit" class="btn btn-primary">Confirmar presença</button>
+                    </form>
+                    <form th:action="@{/confirmacao-presenca/cancelar}" method="post">
+                        <input type="hidden" name="token" th:value="${token}">
+                        <button type="submit" class="btn btn-outline-danger">Cancelar agendamento</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

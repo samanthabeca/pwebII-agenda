@@ -14,8 +14,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 @Service
 public class AgendamentoAlteracaoService {
+
+    private static final String MOTIVO_CANCELAMENTO_PELO_PACIENTE = "Cancelado pelo próprio paciente.";
 
     private final AgendaRepository agendaRep;
     private final AgendamentoRepository agendamentoRep;
@@ -37,6 +41,25 @@ public class AgendamentoAlteracaoService {
      */
     @Transactional
     public void cancelar(Long agendamentoId, Authentication autenticacao) {
+        cancelar(agendamentoId, null, null, autenticacao);
+    }
+
+    /**
+     * Cancela um agendamento sem apagá-lo. Para a equipe e para o médico da
+     * agenda, horários futuros só são liberados quando essa decisão é
+     * informada explicitamente.
+     * A data e o status são conferidos após os bloqueios pessimistas.
+     *
+     * @return true quando o horário foi disponibilizado novamente
+     */
+    @Transactional
+    public boolean cancelar(Long agendamentoId, Boolean disponibilizarHorario, Authentication autenticacao) {
+        return cancelar(agendamentoId, disponibilizarHorario, null, autenticacao);
+    }
+
+    @Transactional
+    public boolean cancelar(Long agendamentoId, Boolean disponibilizarHorario, String motivoCancelamento,
+                            Authentication autenticacao) {
         Agenda agenda = bloquearAgendaDoAgendamento(agendamentoId);
         Agendamento agendamento = bloquearAgendamento(agendamentoId);
 
@@ -50,10 +73,29 @@ public class AgendamentoAlteracaoService {
             throw new RegraAgendaException("O horário não está vinculado a uma reserva ativa.");
         }
 
+        boolean horarioFuturo = agenda.getData().atTime(agenda.getHorario()).isAfter(LocalDateTime.now());
+        boolean cancelamentoComDecisaoDeHorario = possuiPerfil(autenticacao, "ROLE_ADMIN")
+                || possuiPerfil(autenticacao, "ROLE_SECRETARIA") || possuiPerfil(autenticacao, "ROLE_MEDICO");
+        if (cancelamentoComDecisaoDeHorario && horarioFuturo && disponibilizarHorario == null) {
+            throw new RegraAgendaException("Informe se o horário deve ser disponibilizado novamente.");
+        }
+        if (cancelamentoComDecisaoDeHorario && (motivoCancelamento == null || motivoCancelamento.isBlank())) {
+            throw new RegraAgendaException("Informe o motivo do cancelamento.");
+        }
+        if (cancelamentoComDecisaoDeHorario && motivoCancelamento.trim().length() > 500) {
+            throw new RegraAgendaException("O motivo do cancelamento deve ter no máximo 500 caracteres.");
+        }
+
+        boolean horarioLiberado = horarioFuturo && (!cancelamentoComDecisaoDeHorario
+                || Boolean.TRUE.equals(disponibilizarHorario));
         agendamento.setStatus(StatusAgendamento.CANCELADO);
-        agenda.setStatus(StatusAgenda.DISPONIVEL);
+        agendamento.setMotivoCancelamento(cancelamentoComDecisaoDeHorario
+                ? motivoCancelamento.trim()
+                : MOTIVO_CANCELAMENTO_PELO_PACIENTE);
+        agenda.setStatus(horarioLiberado ? StatusAgenda.DISPONIVEL : StatusAgenda.AGENDADO);
         agendamentoRep.save(agendamento);
         agendaRep.save(agenda);
+        return horarioLiberado;
     }
 
     /**
@@ -100,6 +142,14 @@ public class AgendamentoAlteracaoService {
         if (possuiPerfil(autenticacao, "ROLE_ADMIN") || possuiPerfil(autenticacao, "ROLE_SECRETARIA")) {
             return;
         }
+        if (possuiPerfil(autenticacao, "ROLE_MEDICO")) {
+            Medico medico = medicoRep.findByEmailIgnoreCase(autenticacao.getName())
+                    .orElseThrow(() -> new RegraAgendaException("Não foi possível identificar o médico autenticado."));
+            if (medico.getId().equals(agendamento.getAgenda().getMedico().getId())) {
+                return;
+            }
+            throw new RegraAgendaException("O médico só pode cancelar agendamentos da própria agenda.");
+        }
         if (!possuiPerfil(autenticacao, "ROLE_PACIENTE")) {
             throw new RegraAgendaException("Você não tem permissão para cancelar este agendamento.");
         }
@@ -115,15 +165,23 @@ public class AgendamentoAlteracaoService {
         if (possuiPerfil(autenticacao, "ROLE_ADMIN") || possuiPerfil(autenticacao, "ROLE_SECRETARIA")) {
             return;
         }
-        if (!possuiPerfil(autenticacao, "ROLE_MEDICO")) {
-            throw new RegraAgendaException("Você não tem permissão para confirmar a presença.");
-        }
-
-        Medico medico = medicoRep.findByEmailIgnoreCase(autenticacao.getName())
-                .orElseThrow(() -> new RegraAgendaException("Não foi possível identificar o médico autenticado."));
-        if (!medico.getId().equals(agendamento.getAgenda().getMedico().getId())) {
+        if (possuiPerfil(autenticacao, "ROLE_MEDICO")) {
+            Medico medico = medicoRep.findByEmailIgnoreCase(autenticacao.getName())
+                    .orElseThrow(() -> new RegraAgendaException("Não foi possível identificar o médico autenticado."));
+            if (medico.getId().equals(agendamento.getAgenda().getMedico().getId())) {
+                return;
+            }
             throw new RegraAgendaException("O médico só pode confirmar presença nos próprios horários.");
         }
+        if (possuiPerfil(autenticacao, "ROLE_PACIENTE")) {
+            Paciente paciente = pacienteRep.findByEmailIgnoreCase(autenticacao.getName())
+                    .orElseThrow(() -> new RegraAgendaException("Não foi possível identificar o paciente autenticado."));
+            if (paciente.getId().equals(agendamento.getPaciente().getId())) {
+                return;
+            }
+            throw new RegraAgendaException("Você só pode confirmar os próprios agendamentos.");
+        }
+        throw new RegraAgendaException("Você não tem permissão para confirmar a presença.");
     }
 
     private boolean possuiPerfil(Authentication autenticacao, String perfil) {

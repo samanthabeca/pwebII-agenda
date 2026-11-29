@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -40,21 +41,21 @@ public class AgendamentoController {
     @GetMapping("/meus")
     public String meusAgendamentos(ModelMap model) {
         carregarListagem(model, agendamentoListagemService.listarDoPacienteAutenticado(autenticacao()),
-                "Meus agendamentos", false, true, false);
+                "Meus agendamentos", false, true, true, false);
         return "agendamento/list";
     }
 
     @GetMapping("/medico")
     public String agendamentosDoMedico(ModelMap model) {
         carregarListagem(model, agendamentoListagemService.listarDoMedicoAutenticado(autenticacao()),
-                "Meus agendamentos médicos", true, false, true);
+                "Meus agendamentos médicos", true, true, true, true);
         return "agendamento/list";
     }
 
     @GetMapping("/list")
     public String agendamentosDaClinica(ModelMap model) {
         carregarListagem(model, agendamentoListagemService.listarDaClinica(autenticacao()),
-                "Agendamentos da clínica", true, true, true);
+                "Agendamentos da clínica", true, true, true, true);
         return "agendamento/list";
     }
 
@@ -77,10 +78,19 @@ public class AgendamentoController {
     }
 
     @PostMapping("/{id}/cancelar")
-    public String cancelar(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
+    public String cancelar(@PathVariable("id") Long id,
+                           @RequestParam(required = false) Boolean disponibilizarHorario,
+                           @RequestParam(required = false) String motivoCancelamento,
+                           RedirectAttributes redirectAttributes) {
         try {
-            agendamentoAlteracaoService.cancelar(id, autenticacao());
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Agendamento cancelado e horário disponibilizado novamente.");
+            boolean horarioLiberado = agendamentoAlteracaoService.cancelar(id, disponibilizarHorario,
+                    motivoCancelamento, autenticacao());
+            String mensagem = horarioLiberado
+                    ? "Agendamento cancelado e horário disponibilizado novamente."
+                    : possuiPerfil(autenticacao(), "ROLE_PACIENTE")
+                    ? "Agendamento cancelado com sucesso"
+                    : "Agendamento cancelado com sucesso. O horário permanece agendado.";
+            redirectAttributes.addFlashAttribute("mensagemSucesso", mensagem);
         } catch (RegraAgendaException e) {
             redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
         }
@@ -100,13 +110,19 @@ public class AgendamentoController {
 
     private void carregarListagem(ModelMap model, List<Agendamento> agendamentos, String titulo,
                                   boolean exibirPaciente, boolean podePrepararCancelamento,
-                                  boolean podePrepararConfirmacao) {
+                                  boolean podePrepararConfirmacao, boolean cancelamentoComDecisaoDeHorario) {
         model.addAttribute("agendamento", agendamentos);
         model.addAttribute("totalAgendamentos", agendamentos.size());
         model.addAttribute("titulo", titulo);
         model.addAttribute("exibirPaciente", exibirPaciente);
         model.addAttribute("podePrepararCancelamento", podePrepararCancelamento);
         model.addAttribute("podePrepararConfirmacao", podePrepararConfirmacao);
+        model.addAttribute("cancelamentoComDecisaoDeHorario", cancelamentoComDecisaoDeHorario);
+        model.addAttribute("agendamentosComHorarioFuturo", agendamentos.stream()
+                .filter(agendamento -> agendamento.getAgenda().getData().atTime(agendamento.getAgenda().getHorario())
+                        .isAfter(java.time.LocalDateTime.now()))
+                .map(Agendamento::getId_agendamento)
+                .collect(java.util.stream.Collectors.toSet()));
     }
 
     private Authentication autenticacao() {
