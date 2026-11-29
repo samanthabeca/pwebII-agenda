@@ -48,4 +48,16 @@ public abstract class Pessoa implements Serializable {
         this.usuario = usuario;
         usuario.setPessoa(this);
     }
+
+    /**
+     * Desfaz os dois lados do vínculo antes da remoção da pessoa ou da credencial.
+     */
+    public Usuario desassociarUsuario() {
+        Usuario usuarioAnterior = this.usuario;
+        this.usuario = null;
+        if (usuarioAnterior != null) {
+            usuarioAnterior.setPessoa(null);
+        }
+        return usuarioAnterior;
+    }
 }

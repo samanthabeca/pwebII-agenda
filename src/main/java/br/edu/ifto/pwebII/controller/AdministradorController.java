@@ -1,6 +1,7 @@
 package br.edu.ifto.pwebII.controller;
 
 import br.edu.ifto.pwebII.model.entity.Administrador;
+import br.edu.ifto.pwebII.model.entity.Usuario;
 import br.edu.ifto.pwebII.model.jdbc.repository.AdministradorRepository;
 import br.edu.ifto.pwebII.service.CredencialAcessoService;
 import jakarta.transaction.Transactional;
@@ -71,7 +72,11 @@ public class AdministradorController {
             return "redirect:/administrador/list";
         }
 
-        repository.deleteById(id);
+        Usuario usuario = administrador.desassociarUsuario();
+        repository.flush();
+        repository.delete(administrador);
+        repository.flush();
+        credencialAcessoService.removerCredencial(usuario);
         redirectAttributes.addFlashAttribute("mensagemSucesso", "Administrador excluído com sucesso!");
         return "redirect:/administrador/list";
     }
@@ -89,7 +94,8 @@ public class AdministradorController {
     }
 
     @PostMapping("/update")
-    public String update(@Valid @ModelAttribute Administrador administrador, BindingResult resultado) {
+    public String update(@Valid @ModelAttribute Administrador administrador, BindingResult resultado,
+                         RedirectAttributes redirectAttributes) {
         Administrador administradorExistente = administrador.getId() == null ? null
                 : repository.findById(administrador.getId()).orElse(null);
         if (administradorExistente == null) {
@@ -107,6 +113,7 @@ public class AdministradorController {
         administradorExistente.setEmail(administrador.getEmail());
         credencialAcessoService.sincronizarUsuario(administradorExistente, emailAnterior);
         repository.save(administradorExistente);
+        redirectAttributes.addFlashAttribute("mensagemSucesso", "Dados do administrador atualizados com sucesso!");
         return "redirect:/administrador/list";
     }
 

@@ -70,6 +70,12 @@ public class CredencialAcessoService {
         }
     }
 
+    public void removerCredencial(Usuario usuario) {
+        if (usuario != null) {
+            usuarioRepository.delete(usuario);
+        }
+    }
+
     @Transactional
     public void definirSenha(String token, String senha) {
         Usuario usuario = usuarioRepository.findByTokenDefinicaoSenha(token)
